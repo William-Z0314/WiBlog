@@ -1,0 +1,313 @@
+/* ==========================================================================
+ * WiBlog 本地代码语法高亮与代码块折叠样式（prism-wi.css）
+ * 零外部 CDN · 原创配色（Light GitHub 质感 / Dark OneDark 质感）
+ * 由 header.php 在文章页与独立页按需加载
+ * ========================================================================== */
+
+:root {
+  --code-bg: #f6f8fa;
+  --code-head-bg: #eef1f5;
+  --code-border: #e1e4e8;
+  --code-ink: #24292f;
+  --code-muted: #57606a;
+  --code-btn-bg: #ffffff;
+  --code-btn-border: #d0d7de;
+  --code-btn-hover: #f3f4f6;
+  --code-fade: rgba(246, 248, 250, 0.96);
+
+  /* Light 模式词法配色 */
+  --tok-comment: #6e7781;
+  --tok-keyword: #cf222e;
+  --tok-string: #0a3069;
+  --tok-number: #0550ae;
+  --tok-function: #8250df;
+  --tok-variable: #953800;
+  --tok-property: #0550ae;
+  --tok-operator: #24292f;
+  --tok-tag: #116329;
+  --tok-attr: #0550ae;
+  --tok-builtin: #0550ae;
+  --tok-flag: #953800;
+  --tok-add-bg: rgba(22, 163, 74, 0.14);
+  --tok-add-ink: #116329;
+  --tok-del-bg: rgba(220, 38, 38, 0.12);
+  --tok-del-ink: #a40e26;
+  --tok-heading: #0550ae;
+}
+
+html[data-theme="dark"] {
+  --code-bg: #161b26;
+  --code-head-bg: #1d2331;
+  --code-border: rgba(255, 255, 255, 0.09);
+  --code-ink: #e2e8f0;
+  --code-muted: #8b96aa;
+  --code-btn-bg: rgba(255, 255, 255, 0.06);
+  --code-btn-border: rgba(255, 255, 255, 0.14);
+  --code-btn-hover: rgba(255, 255, 255, 0.14);
+  --code-fade: rgba(22, 27, 38, 0.96);
+
+  /* Dark 模式词法配色（OneDark 克制系） */
+  --tok-comment: #7f8ca3;
+  --tok-keyword: #c678dd;
+  --tok-string: #98c379;
+  --tok-number: #d19a66;
+  --tok-function: #61afef;
+  --tok-variable: #e06c75;
+  --tok-property: #56b6c2;
+  --tok-operator: #abb2bf;
+  --tok-tag: #e06c75;
+  --tok-attr: #d19a66;
+  --tok-builtin: #e5c07b;
+  --tok-flag: #e5c07b;
+  --tok-add-bg: rgba(34, 197, 94, 0.16);
+  --tok-add-ink: #86efac;
+  --tok-del-bg: rgba(239, 68, 68, 0.16);
+  --tok-del-ink: #fca5a5;
+  --tok-heading: #61afef;
+}
+
+/* 代码块容器与顶栏 */
+
+.entry-content .wi-code-block {
+  position: relative;
+  margin: 18px 0;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--code-border);
+  background: var(--code-bg);
+  overflow: hidden;
+}
+
+.entry-content .wi-code-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 34px;
+  padding: 5px 12px;
+  background: var(--code-head-bg);
+  border-bottom: 1px solid var(--code-border);
+  font-size: 11.5px;
+  color: var(--code-muted);
+}
+
+.entry-content .wi-code-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.entry-content .wi-code-lang {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: var(--radius-xs);
+  background: var(--code-btn-bg);
+  border: 1px solid var(--code-border);
+  color: var(--code-ink);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  line-height: 1.45;
+}
+
+.entry-content .wi-code-lines {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--code-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.entry-content .wi-code-head .code-copy-btn {
+  position: static;
+  height: 24px;
+  padding: 0 9px;
+  border: 1px solid var(--code-btn-border);
+  border-radius: var(--radius-xs);
+  background: var(--code-btn-bg);
+  color: var(--code-ink);
+  font-family: var(--font);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1;
+  transition:
+    background-color var(--t-fast) var(--ease),
+    border-color var(--t-fast) var(--ease),
+    color var(--t-fast) var(--ease);
+}
+
+.entry-content .wi-code-head .code-copy-btn:hover {
+  background: var(--code-btn-hover);
+  border-color: var(--border-strong);
+  color: var(--ink);
+}
+
+.entry-content .wi-code-head .code-copy-btn.is-copied {
+  border-color: var(--success-line);
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+/* 代码主体 */
+
+.entry-content .wi-code-body {
+  position: relative;
+  overflow: hidden;
+}
+
+.entry-content .wi-code-block pre {
+  margin: 0;
+  padding: 14px 16px;
+  border: 0;
+  border-radius: 0;
+  background: var(--code-bg);
+  color: var(--code-ink);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.65;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  tab-size: 4;
+}
+
+.entry-content .wi-code-block pre::before {
+  display: none;
+}
+
+.entry-content .wi-code-block pre code {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  white-space: pre;
+  word-break: normal;
+}
+
+/* 长日志 / 超长代码块自动折叠（>24 行） */
+
+.entry-content .wi-code-block.is-collapsible.is-collapsed .wi-code-body {
+  max-height: 360px;
+}
+
+.entry-content .wi-code-fade {
+  display: none;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 64px;
+  background: linear-gradient(to bottom, transparent, var(--code-fade));
+  pointer-events: none;
+}
+
+.entry-content .wi-code-block.is-collapsible.is-collapsed .wi-code-fade {
+  display: block;
+}
+
+.entry-content .wi-code-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  height: 34px;
+  padding: 0 12px;
+  border: 0;
+  border-top: 1px solid var(--code-border);
+  background: var(--code-head-bg);
+  color: var(--accent);
+  font-family: var(--font);
+  font-size: 12.5px;
+  font-weight: 600;
+  transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
+}
+
+.entry-content .wi-code-toggle:hover {
+  background: var(--code-btn-hover);
+  color: var(--accent-hover);
+}
+
+/* 词法高亮 Token 类 */
+
+.wi-code-block .tok-comment {
+  color: var(--tok-comment);
+  font-style: italic;
+}
+
+.wi-code-block .tok-keyword {
+  color: var(--tok-keyword);
+  font-weight: 600;
+}
+
+.wi-code-block .tok-string {
+  color: var(--tok-string);
+}
+
+.wi-code-block .tok-number {
+  color: var(--tok-number);
+}
+
+.wi-code-block .tok-function {
+  color: var(--tok-function);
+}
+
+.wi-code-block .tok-variable {
+  color: var(--tok-variable);
+}
+
+.wi-code-block .tok-property {
+  color: var(--tok-property);
+}
+
+.wi-code-block .tok-operator {
+  color: var(--tok-operator);
+}
+
+.wi-code-block .tok-tag {
+  color: var(--tok-tag);
+  font-weight: 600;
+}
+
+.wi-code-block .tok-attr {
+  color: var(--tok-attr);
+}
+
+.wi-code-block .tok-builtin {
+  color: var(--tok-builtin);
+}
+
+.wi-code-block .tok-flag {
+  color: var(--tok-flag);
+}
+
+.wi-code-block .tok-add {
+  display: inline-block;
+  min-width: 100%;
+  background: var(--tok-add-bg);
+  color: var(--tok-add-ink);
+}
+
+.wi-code-block .tok-del {
+  display: inline-block;
+  min-width: 100%;
+  background: var(--tok-del-bg);
+  color: var(--tok-del-ink);
+}
+
+.wi-code-block .tok-heading {
+  color: var(--tok-heading);
+  font-weight: 600;
+}
+
+@media (max-width: 720px) {
+  .entry-content .wi-code-block pre {
+    padding: 12px;
+    font-size: 12.5px;
+  }
+}

@@ -1,0 +1,164 @@
+/* ==========================================================================
+ * WiAdmin 全站弹窗样式（popup.css）
+ * 对齐 tokens.css 克制圆角体系（var(--radius-lg) 8px）与 Light/Dark 双模式
+ * ========================================================================== */
+
+.wi-popup[hidden] {
+  display: none !important;
+}
+
+.wi-popup {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.wi-popup-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(9, 14, 26, 0.58);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+}
+
+.wi-popup-panel {
+  position: relative;
+  z-index: 1;
+  width: min(520px, 100%);
+  max-height: min(86vh, 720px);
+  overflow: auto;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  animation: wiPopupIn 0.22s var(--ease) both;
+  outline: none;
+}
+
+.wi-popup-panel.wi-popup-top {
+  align-self: flex-start;
+  margin-top: 24px;
+}
+
+.wi-popup-panel.wi-popup-bottom {
+  align-self: flex-end;
+  margin-bottom: 24px;
+}
+
+.wi-popup-close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--ink);
+  cursor: pointer;
+  box-shadow: var(--shadow-xs);
+  transition:
+    background-color var(--t-fast) var(--ease),
+    border-color var(--t-fast) var(--ease),
+    color var(--t-fast) var(--ease);
+}
+
+.wi-popup-close:hover {
+  background: var(--surface-hover);
+  border-color: var(--border-strong);
+  color: var(--accent);
+}
+
+.wi-popup-close .wi-icon {
+  width: 16px;
+  height: 16px;
+}
+
+.wi-popup-media {
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--surface-2);
+}
+
+.wi-popup-media img {
+  display: block;
+  width: 100%;
+  max-height: 260px;
+  object-fit: cover;
+}
+
+.wi-popup-body {
+  padding: 22px 24px 24px;
+}
+
+.wi-popup-title {
+  margin: 0 0 10px;
+  padding-right: 30px;
+  color: var(--ink);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.wi-popup-text {
+  margin: 0 0 18px;
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+}
+
+.wi-popup-text:last-child {
+  margin-bottom: 0;
+}
+
+.wi-popup-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+body.wi-popup-open {
+  overflow: hidden;
+}
+
+@keyframes wiPopupIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .wi-popup {
+    padding: 14px;
+  }
+
+  .wi-popup-body {
+    padding: 18px;
+  }
+
+  .wi-popup-title {
+    font-size: 16.5px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wi-popup-panel {
+    animation: none;
+  }
+}

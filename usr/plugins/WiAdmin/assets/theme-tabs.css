@@ -1,0 +1,21 @@
+/* 主题设置 Tab（对齐 WiBlog 后台明暗设计令牌） */
+.wi-theme-tabs{
+  display:flex;flex-wrap:wrap;gap:6px;margin:0 0 18px;padding:5px;border-radius:8px;
+  background:var(--wa-surface-2, #f1f5f9);
+  border:1px solid var(--wa-border, #e5e7eb);
+}
+.wi-theme-tab{
+  flex:1 1 auto;min-width:110px;padding:8px 14px;border:0;border-radius:6px;background:transparent;
+  color:var(--wa-text, #4a5568);font-size:13px;font-weight:600;cursor:pointer;
+  transition:background .16s ease,color .16s ease,box-shadow .16s ease;
+}
+.wi-theme-tab:hover{color:var(--wa-ink, #18181b);background:var(--wa-surface-hover, rgba(0,0,0,.04));}
+.wi-theme-tab.is-active{
+  background:var(--wa-surface, #fff);
+  color:var(--wa-accent, #2563eb);
+  box-shadow:var(--wa-shadow-xs, 0 1px 4px rgba(15,23,42,.08));
+}
+.wi-theme-panel[hidden]{display:none !important;}
+.wi-theme-panel{animation:wiThemeFade .18s ease;}
+@keyframes wiThemeFade{from{opacity:0;transform:translateY(4px);}to{opacity:1;transform:none;}}
+@media (prefers-reduced-motion:reduce){.wi-theme-panel{animation:none;}}

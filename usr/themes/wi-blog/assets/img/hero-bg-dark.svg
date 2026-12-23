@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 420" width="1600" height="420" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="base" x1="0" y1="0" x2="1600" y2="420" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0d1527"/>
+      <stop offset="50%" stop-color="#141e36"/>
+      <stop offset="100%" stop-color="#191c26"/>
+    </linearGradient>
+    <radialGradient id="glowBlue" cx="14%" cy="16%" r="56%">
+      <stop offset="0%" stop-color="#2563eb" stop-opacity="0.25"/>
+      <stop offset="52%" stop-color="#1d4ed8" stop-opacity="0.09"/>
+      <stop offset="100%" stop-color="#2563eb" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowAmber" cx="88%" cy="88%" r="52%">
+      <stop offset="0%" stop-color="#d97706" stop-opacity="0.22"/>
+      <stop offset="48%" stop-color="#b45309" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#d97706" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="gridMaskGrad" cx="50%" cy="50%" r="56%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.48"/>
+      <stop offset="42%" stop-color="#ffffff" stop-opacity="0.86"/>
+      <stop offset="78%" stop-color="#ffffff" stop-opacity="0.58"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.06"/>
+    </radialGradient>
+    <mask id="gridMask">
+      <rect width="1600" height="420" fill="url(#gridMaskGrad)"/>
+    </mask>
+  </defs>
+
+  <rect width="1600" height="420" fill="url(#base)"/>
+  <rect width="1600" height="420" fill="url(#glowBlue)"/>
+  <rect width="1600" height="420" fill="url(#glowAmber)"/>
+
+  <g mask="url(#gridMask)">
+    <g fill="#94a3b8" fill-opacity="0.034">
+      <rect x="80" y="50" width="80" height="40"/>
+      <rect x="240" y="130" width="80" height="40"/>
+      <rect x="120" y="290" width="80" height="40"/>
+      <rect x="360" y="250" width="40" height="80"/>
+      <rect x="1200" y="90" width="40" height="80"/>
+      <rect x="1320" y="50" width="80" height="40"/>
+      <rect x="1280" y="250" width="80" height="40"/>
+      <rect x="1440" y="290" width="80" height="40"/>
+    </g>
+
+    <path d="M0 50H200M240 50H440M520 50H680M920 50H1080M1160 50H1360M1440 50H1600
+             M40 90H280M360 90H520M1080 90H1280M1360 90H1560
+             M0 130H160M200 130H440M1160 130H1400M1480 130H1600
+             M80 170H320M400 170H480M1120 170H1240M1320 170H1560
+             M0 210H200M280 210H440M1160 210H1320M1400 210H1600
+             M40 250H240M320 250H480M1120 250H1280M1360 250H1560
+             M0 290H160M240 290H440M1160 290H1360M1440 290H1600
+             M80 330H280M360 330H520M1080 330H1240M1320 330H1560
+             M0 370H200M280 370H480M560 370H720M880 370H1040M1120 370H1360M1440 370H1600
+             M40 0V130M40 210V370
+             M80 50V290M80 330V420
+             M120 0V170M120 250V420
+             M160 50V210M160 290V370
+             M200 0V130M200 170V330
+             M240 50V250M240 290V420
+             M280 90V210M280 250V370
+             M320 0V170M320 250V420
+             M360 50V210M360 250V370
+             M400 0V130M400 170V330
+             M440 50V170M440 250V370
+             M480 90V210M480 290V420
+             M560 0V90M560 330V420
+             M640 0V50M640 370V420
+             M960 0V50M960 370V420
+             M1040 0V90M1040 330V420
+             M1120 90V210M1120 290V420
+             M1160 50V170M1160 250V370
+             M1200 0V130M1200 170V330
+             M1240 50V210M1240 250V370
+             M1280 0V170M1280 250V420
+             M1320 90V210M1320 250V370
+             M1360 50V250M1360 290V420
+             M1400 0V130M1400 170V330
+             M1440 50V210M1440 290V370
+             M1480 0V170M1480 250V420
+             M1520 50V290M1520 330V420
+             M1560 0V130M1560 210V370"
+          fill="none" stroke="#94a3b8" stroke-opacity="0.11" stroke-width="1"/>
+
+    <path d="M80 90H160V50M240 170H320V130M120 330V290H200M360 330H400V250
+             M1200 170V90H1240M1320 90V50H1400M1280 290H1360V250M1440 330H1520V290"
+          fill="none" stroke="#cbd5e1" stroke-opacity="0.16" stroke-width="1"/>
+  </g>
+
+  <g transform="translate(800 210)">
+    <circle r="168" fill="none" stroke="#94a3b8" stroke-opacity="0.09" stroke-width="1"/>
+    <circle r="126" fill="none" stroke="#cbd5e1" stroke-opacity="0.13" stroke-width="1.1"/>
+    <circle r="86" fill="none" stroke="#94a3b8" stroke-opacity="0.08" stroke-width="1"/>
+    <g transform="translate(-40 -40) scale(1.25)" opacity="0.08">
+      <path d="M13.4 21.5L20 44.5L27.4 27.5L34.8 44.5L41.4 21.5" fill="none" stroke="#e2e8f0" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+      <rect x="48" y="29.4" width="5.2" height="17.7" rx="2.6" fill="#e2e8f0"/>
+      <circle cx="50.6" cy="20.4" r="3.4" fill="#fbbf24"/>
+    </g>
+  </g>
+
+  <path d="M32 62V32H62" fill="none" stroke="#cbd5e1" stroke-opacity="0.20" stroke-width="1.35" stroke-linecap="square"/>
+  <path d="M1538 388H1568V358" fill="none" stroke="#cbd5e1" stroke-opacity="0.28" stroke-width="1.35" stroke-linecap="square"/>
+</svg>
