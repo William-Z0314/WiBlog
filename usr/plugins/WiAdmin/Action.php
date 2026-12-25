@@ -35,6 +35,12 @@ class Action extends Base implements ActionInterface
         'probe-data',
         'auth-login',
         'auth-register',
+        'home-cat-posts',
+        'post-fav',
+        'post-share-data',
+        'captcha-img',
+        'site-notify',
+        'mail-captcha-send',
     ];
 
     public function action()
@@ -48,14 +54,16 @@ class Action extends Base implements ActionInterface
             return;
         }
 
+        $forceJsonAuth = ($do === 'site-icon-upload');
+
         if (!$this->user->pass('administrator', true)) {
-            if ($this->isAjaxRequest()) {
+            if ($forceJsonAuth || $this->isAjaxRequest()) {
                 $this->json(['ok' => false, 'message' => '需要管理员权限。'], 403);
             }
             $this->user->pass('administrator');
         }
 
-        if ($this->isAjaxRequest()) {
+        if ($forceJsonAuth || $this->isAjaxRequest()) {
             $token = (string) $this->request->get('_', '');
             $referer = (string) $this->request->getReferer();
             if ($token === '' || $token !== $this->security->getToken($referer)) {
@@ -150,6 +158,25 @@ class Action extends Base implements ActionInterface
             case 'config-import':
                 $this->configImport();
                 break;
+            case 'site-icon-upload':
+                $this->siteIconUpload();
+                break;
+
+            case 'theme-settings-save':
+            case 'theme-settings-backup':
+                if (!$this->delegate('ThemeSettingsActions', $do)) {
+                    $this->failOrJson('theme-settings', '主题设置动作模块尚未就绪。', 503);
+                }
+                break;
+
+            case 'customizer-save-draft':
+            case 'customizer-publish':
+            case 'customizer-discard-draft':
+                if (!$this->delegate('CustomizerActions', $do)) {
+                    $this->failOrJson('customizer', '可视化自定义器动作模块尚未就绪。', 503);
+                }
+                break;
+
             case 'opcache-reset':
                 $this->opcacheReset();
                 break;
@@ -326,6 +353,19 @@ class Action extends Base implements ActionInterface
         $this->fail($panel, $message);
     }
 
+    /**
+     * 管理员上传自定义网站 ICON 并自动缩放压缩为 WebP（<=256px）
+     */
+    private function siteIconUpload(): void
+    {
+        if (!$this->request->isPost()) {
+            $this->json(['ok' => false, 'message' => '仅支持 POST 请求。'], 405);
+        }
+        require_once __DIR__ . '/services/MediaUploadService.php';
+        $res = \TypechoPlugin\WiAdmin\Services\MediaUploadService::handleSiteIconUpload($this);
+        $this->json($res, !empty($res['ok']) ? 200 : 400);
+    }
+
     /* ---------------------------------------------------------------------
      * 公开前台动作（免管理员权限，各自校验方法 / 蜜罐 / 限频）
      * ------------------------------------------------------------------- */
@@ -359,6 +399,16 @@ class Action extends Base implements ActionInterface
             case 'auth-register':
                 if (!$this->delegate('AuthActions', $do)) {
                     $this->json(['ok' => false, 'message' => '前台认证模块尚未就绪，请使用标准登录页。'], 503);
+                }
+                break;
+            case 'home-cat-posts':
+            case 'post-fav':
+            case 'post-share-data':
+            case 'captcha-img':
+            case 'site-notify':
+            case 'mail-captcha-send':
+                if (!$this->delegate('FrontendActions', $do, 'handlePublic')) {
+                    $this->json(['ok' => false, 'message' => '前台互动动作模块尚未就绪。'], 503);
                 }
                 break;
         }

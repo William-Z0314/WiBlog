@@ -543,7 +543,71 @@ function wi_shortcode_render_audio($attrs)
 }
 
 /**
- * 为文章正文 <img> 安全注入 loading="lazy" / fetchpriority="high" / decoding="async"
+ * 读取并缓存本地 /usr/uploads/ 图片真实宽高（请求级静态 + APCu，用于注入缺失 width/height 消除正文滚屏 CLS）
+ *
+ * @return array{0:int,1:int}|null
+ */
+function wi_local_image_dimensions(string $src): ?array
+{
+    static $dimMemo = [];
+    static $siteHost = null;
+
+    $src = trim($src);
+    if ($src === '') {
+        return null;
+    }
+    $parts = @parse_url($src);
+    $path = (is_array($parts) && isset($parts['path'])) ? (string) $parts['path'] : '';
+    if ($path === '' || strpos($path, '/usr/uploads/') !== 0 || strpos($path, '..') !== false) {
+        return null;
+    }
+
+    $host = (is_array($parts) && isset($parts['host'])) ? strtolower((string) $parts['host']) : '';
+    if ($host !== '') {
+        if ($siteHost === null) {
+            try {
+                $siteHost = strtolower((string) parse_url((string) \Widget\Options::alloc()->siteUrl, PHP_URL_HOST));
+            } catch (\Throwable $e) {
+                $siteHost = '';
+            }
+        }
+        if ($siteHost !== '' && $host !== $siteHost) {
+            return null;
+        }
+    }
+
+    $diskPath = rtrim(__TYPECHO_ROOT_DIR__, '/\\') . rawurldecode($path);
+    if (array_key_exists($diskPath, $dimMemo)) {
+        return $dimMemo[$diskPath];
+    }
+
+    $apcuAvailable = function_exists('apcu_fetch') && function_exists('apcu_store');
+    $apcuKey = 'wi_imgdim_' . md5($diskPath);
+    if ($apcuAvailable) {
+        $ok = false;
+        $cached = @apcu_fetch($apcuKey, $ok);
+        if ($ok) {
+            $res = (is_array($cached) && count($cached) === 2) ? [intval($cached[0]), intval($cached[1])] : null;
+            return $dimMemo[$diskPath] = $res;
+        }
+    }
+
+    $res = null;
+    if (is_file($diskPath)) {
+        $info = @getimagesize($diskPath);
+        if (is_array($info) && isset($info[0], $info[1]) && intval($info[0]) > 0 && intval($info[1]) > 0) {
+            $res = [intval($info[0]), intval($info[1])];
+        }
+    }
+    if ($apcuAvailable) {
+        @apcu_store($apcuKey, $res !== null ? $res : 0, $res !== null ? 86400 : 300);
+    }
+
+    return $dimMemo[$diskPath] = $res;
+}
+
+/**
+ * 为文章正文 <img> 安全注入 loading="lazy" / fetchpriority="high" / decoding="async" 及本地图片缺失的 width/height
  * 跳过已有同类属性的图片；$skipFirst=true 时首图注入 fetchpriority="high" decoding="async"（加速首屏 LCP 图）
  */
 function wi_optimize_content_images($html, $skipFirst = true)
@@ -570,6 +634,15 @@ function wi_optimize_content_images($html, $skipFirst = true)
             }
             if (!preg_match('/\bdecoding\s*=/i', $attrs)) {
                 $added .= ' decoding="async"';
+            }
+            if (!preg_match('/\bwidth\s*=/i', $attrs) && !preg_match('/\bheight\s*=/i', $attrs)) {
+                if (preg_match('/\bsrc\s*=\s*(["\'])([^"\']+)\1/i', $attrs, $sm)) {
+                    $srcUrl = html_entity_decode($sm[2], ENT_QUOTES, 'UTF-8');
+                    $dims = wi_local_image_dimensions($srcUrl);
+                    if ($dims !== null) {
+                        $added .= ' width="' . $dims[0] . '" height="' . $dims[1] . '"';
+                    }
+                }
             }
             if ($added === '') {
                 return $m[0];

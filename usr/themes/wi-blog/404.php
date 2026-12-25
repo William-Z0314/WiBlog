@@ -89,9 +89,10 @@ if ($siteTitle === '') {
     $siteTitle = 'WiBlog';
 }
 $homeUrl = wi_home_url();
-$logoUrl = wi_theme_asset('assets/img/logo.svg') . '?v=' . wi_asset_ver('assets/img/logo.svg');
-$faviconSvgUrl = wi_theme_asset('assets/img/favicon.svg') . '?v=' . wi_asset_ver('assets/img/favicon.svg');
-$faviconPngUrl = wi_theme_asset('assets/img/favicon.png') . '?v=' . wi_asset_ver('assets/img/favicon.png');
+$customSiteIcon = function_exists('wi_custom_site_icon') ? wi_custom_site_icon() : '';
+$logoUrl = $customSiteIcon !== '' ? $customSiteIcon : (wi_theme_image('assets/img/logo.png') . '?v=' . wi_asset_ver('assets/img/logo.webp'));
+$faviconPngUrl = $customSiteIcon !== '' ? $customSiteIcon : (wi_theme_asset('assets/img/favicon.png') . '?v=' . wi_asset_ver('assets/img/favicon.png'));
+$faviconMime = $customSiteIcon !== '' ? wi_icon_mime($customSiteIcon) : 'image/png';
 $cssRel = is_file(__DIR__ . '/assets/css/cosmic-404.min.css') ? 'assets/css/cosmic-404.min.css' : 'assets/css/cosmic-404.css';
 $jsRel = is_file(__DIR__ . '/assets/js/cosmic-404.min.js') ? 'assets/js/cosmic-404.min.js' : 'assets/js/cosmic-404.js';
 $cssUrl = wi_theme_asset($cssRel) . '?v=' . wi_asset_ver($cssRel);
@@ -106,8 +107,7 @@ $starCount = count($starPosts);
     <meta name="color-scheme" content="dark">
     <meta name="robots" content="noindex, follow">
     <title>404 · 您找的星星好像不见了 - <?php echo wi_esc($siteTitle); ?></title>
-    <link rel="icon" type="image/svg+xml" href="<?php echo wi_esc($faviconSvgUrl); ?>">
-    <link rel="icon" type="image/png" href="<?php echo wi_esc($faviconPngUrl); ?>">
+    <link rel="icon" type="<?php echo wi_esc($faviconMime); ?>" href="<?php echo wi_esc($faviconPngUrl); ?>">
     <link rel="stylesheet" href="<?php echo wi_esc($cssUrl); ?>">
 </head>
 <body class="cosmic-404-body">

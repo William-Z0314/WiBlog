@@ -45,6 +45,13 @@ function wi_seo_clean_text($text, $maxLen = 160)
     $raw = (string) $text;
     if (function_exists('wi_strip_shortcodes')) {
         $raw = wi_strip_shortcodes($raw);
+    } else {
+        if (function_exists('wi_strip_hidden_shortcodes')) {
+            $raw = wi_strip_hidden_shortcodes($raw);
+        }
+        if (strpos($raw, '[') !== false) {
+            $raw = (string) preg_replace('/\[\/?(?:ri|wi)-[a-z0-9_-]+[^\]]*\]/i', '', $raw);
+        }
     }
     $clean = trim(preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags($raw), ENT_QUOTES, 'UTF-8')));
     if ($clean === '') {
@@ -74,13 +81,22 @@ function wi_seo_meta_data($archive)
     }
 
     $options = \Widget\Options::alloc();
-    $siteName = trim((string) $options->title);
+    $siteName = function_exists('wi_site_title_text') ? wi_site_title_text() : trim((string) $options->title);
     $siteUrl = (string) $options->siteUrl;
-    $siteDesc = wi_seo_clean_text((string) $options->description, 160);
+    $rawSiteDesc = function_exists('wi_site_desc_text') ? wi_site_desc_text() : (string) $options->description;
+    $siteDesc = wi_seo_clean_text($rawSiteDesc, 160);
+    $homeSeoDesc = function_exists('wi_theme_opt') ? trim((string) wi_theme_opt('seo_home_description', '')) : '';
+    $homeSeoKeywords = function_exists('wi_theme_opt') ? trim((string) wi_theme_opt('seo_home_keywords', '')) : '';
+    if ($homeSeoKeywords === '') {
+        $homeSeoKeywords = trim((string) ($options->keywords ?? ''));
+    }
+    $sepRaw = function_exists('wi_theme_opt') ? trim((string) wi_theme_opt('seo_title_separator', '-')) : '-';
+    $sep = $sepRaw !== '' ? (' ' . $sepRaw . ' ') : ' - ';
     $defaultImg = wi_seo_abs_url(wi_opt('heroImage', wi_theme_image('assets/img/hero.jpg')));
 
     $title = $siteName;
     $desc = $siteDesc;
+    $keywords = '';
     $ogType = 'website';
     $canonical = $siteUrl;
     $image = $defaultImg;
@@ -91,7 +107,11 @@ function wi_seo_meta_data($archive)
 
     try {
         if ($archive->is('index')) {
-            $title = $siteName . ($siteDesc !== '' ? ' - ' . $siteDesc : '');
+            $title = $siteName . ($siteDesc !== '' ? $sep . $siteDesc : '');
+            if ($homeSeoDesc !== '') {
+                $desc = wi_seo_clean_text($homeSeoDesc, 160);
+            }
+            $keywords = $homeSeoKeywords;
             $canonical = $siteUrl;
         } elseif ($archive->is('post')) {
             $ogType = 'article';
@@ -115,7 +135,11 @@ function wi_seo_meta_data($archive)
             $published = date('c', intval($archive->created));
             $modified = date('c', intval($archive->modified ? $archive->modified : $archive->created));
             $authorName = isset($archive->author) ? (string) $archive->author->screenName : $siteName;
-            $primaryCat = wi_primary_category($archive->categories);
+            $postCid = isset($archive->cid) ? intval($archive->cid) : 0;
+            if ($postCid > 0) {
+                wi_prefetch_post_categories([$postCid]);
+            }
+            $primaryCat = wi_primary_category(wi_post_categories($archive));
             $section = $primaryCat ? (string) $primaryCat['name'] : '';
         } elseif ($archive->is('page')) {
             $customTitle = wi_post_field($archive, 'seo_title', '');
@@ -142,7 +166,7 @@ function wi_seo_meta_data($archive)
                 : trim((string) $archive->getDescription());
             $catCover = isset($catMeta['cover']) ? wi_safe_cover($catMeta['cover']) : '';
 
-            $title = $catTitle . ' - ' . $siteName;
+            $title = $catTitle . $sep . $siteName;
             $desc = $catDesc !== '' ? wi_seo_clean_text($catDesc, 160) : $siteDesc;
             $canonical = wi_category_url($slug);
             if ($catCover !== '') {
@@ -151,7 +175,7 @@ function wi_seo_meta_data($archive)
         } else {
             $archTitle = trim((string) wi_archive_title($archive));
             $archDesc = trim((string) wi_archive_desc($archive));
-            $title = ($archTitle !== '' ? $archTitle . ' - ' : '') . $siteName;
+            $title = ($archTitle !== '' ? $archTitle . $sep : '') . $siteName;
             $desc = $archDesc !== '' ? wi_seo_clean_text($archDesc, 160) : $siteDesc;
             $reqUri = isset($_SERVER['REQUEST_URI']) ? (string) $_SERVER['REQUEST_URI'] : '/';
             $reqPath = parse_url($reqUri, PHP_URL_PATH);
@@ -166,6 +190,8 @@ function wi_seo_meta_data($archive)
         'site_url'   => $siteUrl,
         'title'      => $title,
         'desc'       => $desc,
+        'keywords'   => $keywords,
+        'separator'  => $sepRaw !== '' ? $sepRaw : '-',
         'og_type'    => $ogType,
         'canonical'  => $canonical,
         'image'      => $image,
@@ -181,10 +207,37 @@ function wi_seo_meta_data($archive)
  */
 function wi_render_seo_meta($archive)
 {
-    $meta = wi_seo_meta_data($archive);
-    $logoUrl = wi_seo_abs_url(wi_theme_asset('assets/img/logo.png'));
+    $noindexSearch = function_exists('wi_theme_opt') ? (bool) wi_theme_opt('seo_noindex_search', true) : true;
+    $enableThemeSeo = function_exists('wi_theme_opt') ? (bool) wi_theme_opt('enable_theme_seo', true) : true;
 
     $lines = [];
+    try {
+        if ($noindexSearch && is_object($archive) && $archive->is('search')) {
+            $lines[] = '<meta name="robots" content="noindex, follow">';
+        }
+    } catch (\Throwable $e) {
+    }
+
+    if (!$enableThemeSeo) {
+        if (!empty($lines)) {
+            echo implode("\n    ", $lines) . "\n";
+        }
+        return;
+    }
+
+    $meta = wi_seo_meta_data($archive);
+    $brandLogo = '';
+    if (function_exists('wi_resolve_brand_media')) {
+        $bm = wi_resolve_brand_media();
+        $brandLogo = !empty($bm['logo_light']) ? (string) $bm['logo_light'] : '';
+    } elseif (function_exists('wi_custom_site_icon')) {
+        $brandLogo = wi_custom_site_icon();
+    }
+    $logoUrl = $brandLogo !== '' ? wi_seo_abs_url($brandLogo) : wi_seo_abs_url(wi_theme_asset('assets/img/logo.png'));
+
+    if (!empty($meta['keywords'])) {
+        $lines[] = '<meta name="keywords" content="' . wi_esc($meta['keywords']) . '">';
+    }
     if ($meta['canonical'] !== '') {
         $lines[] = '<link rel="canonical" href="' . wi_esc($meta['canonical']) . '">';
     }
@@ -252,7 +305,11 @@ function wi_render_seo_meta($archive)
                 ],
             ];
             $pos = 2;
-            $primaryCat = wi_primary_category($archive->categories);
+            $postCid = isset($archive->cid) ? intval($archive->cid) : 0;
+            if ($postCid > 0) {
+                wi_prefetch_post_categories([$postCid]);
+            }
+            $primaryCat = wi_primary_category(wi_post_categories($archive));
             if ($primaryCat) {
                 $crumbs[] = [
                     '@type'    => 'ListItem',

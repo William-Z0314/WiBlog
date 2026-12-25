@@ -270,6 +270,68 @@ function wi_theme_asset($path)
 }
 
 /**
+ * 读取并校验后台基本设置中的自定义网站 ICON 链接（留空或非法时返回空串）
+ */
+function wi_custom_site_icon(): string
+{
+    static $cached = null;
+    if ($cached !== null) {
+        return $cached;
+    }
+    try {
+        $options = \Widget\Options::alloc();
+        $raw = trim((string) ($options->siteIcon ?? ''));
+    } catch (\Throwable $e) {
+        $raw = '';
+    }
+    if ($raw === '' || preg_match('/[\x00-\x1F\x7F\s\'"<>()\\\\]/', $raw)) {
+        return $cached = '';
+    }
+    if (preg_match('/^(?:javascript|vbscript|data):/i', $raw)) {
+        return $cached = '';
+    }
+    if (strpos($raw, '/') === 0) {
+        if (strpos($raw, '//') === 0) {
+            return $cached = '';
+        }
+        return $cached = $raw;
+    }
+    if (!preg_match('#^https?://#i', $raw)) {
+        return $cached = '';
+    }
+    $safe = (string) \Typecho\Common::safeUrl($raw);
+    if ($safe === '' || !filter_var($safe, FILTER_VALIDATE_URL)) {
+        return $cached = '';
+    }
+    return $cached = $safe;
+}
+
+/**
+ * 根据图标 URL 后缀推导准确的 MIME 类型
+ */
+function wi_icon_mime(string $url): string
+{
+    $path = (string) parse_url($url, PHP_URL_PATH);
+    $ext = strtolower((string) pathinfo($path, PATHINFO_EXTENSION));
+    if ($ext === 'webp') {
+        return 'image/webp';
+    }
+    if ($ext === 'svg') {
+        return 'image/svg+xml';
+    }
+    if ($ext === 'ico') {
+        return 'image/x-icon';
+    }
+    if ($ext === 'jpg' || $ext === 'jpeg') {
+        return 'image/jpeg';
+    }
+    if ($ext === 'gif') {
+        return 'image/gif';
+    }
+    return 'image/png';
+}
+
+/**
  * 主题图片资源 URL（磁盘存在同名 .webp 时优先返回 WebP，否则回退原图）
  */
 function wi_theme_image($path)
@@ -568,11 +630,12 @@ function wi_icon($name, $class = '')
 
     $viewBox = $defs[$key]['viewBox'];
     $classAttr = $class !== '' ? ' ' . wi_esc($class) : '';
-    return '<svg class="wi-icon' . $classAttr . '" viewBox="' . $viewBox . '" aria-hidden="true" focusable="false"><use href="#wi-ic-' . $key . '"></use></svg>';
+    return '<svg class="wi-icon' . $classAttr . '" viewBox="' . $viewBox . '" aria-hidden="true"><use href="#wi-ic-' . $key . '"></use></svg>';
 }
 
 /**
  * 输出当前请求实际使用到的 SVG <symbol> 隐藏雪碧图（每个页面仅输出一次）
+ * 描边属性已统一下沉至 CSS .wi-icon 规则，去除重复 <g> 包装节省 HTML 体积。
  */
 function wi_render_icon_sprite(): void
 {
@@ -591,9 +654,8 @@ function wi_render_icon_sprite(): void
         $rendered[$key] = true;
         $def = $defs[$key];
         $symbols .= '<symbol id="wi-ic-' . $key . '" viewBox="' . $def['viewBox'] . '">'
-            . '<g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'
             . $def['inner']
-            . '</g></symbol>';
+            . '</symbol>';
     }
 
     if ($symbols === '') {
@@ -742,7 +804,24 @@ function &wi_prefetch_store($bucket)
 }
 
 /**
- * 批量预取文章自定义字段（单次 WHERE cid IN (...) 覆盖 thumb / views / likes / seo_* / series_id 等）
+ * 将缓存中已附带的预取结果直接注入请求级预取表（跳过重复 SQL）
+ */
+function wi_prefetch_seed(string $bucket, array $map): void
+{
+    if ($bucket !== 'fields' && $bucket !== 'categories') {
+        return;
+    }
+    $store = &wi_prefetch_store($bucket);
+    foreach ($map as $cid => $val) {
+        $cid = intval($cid);
+        if ($cid > 0 && is_array($val) && !array_key_exists($cid, $store)) {
+            $store[$cid] = $val;
+        }
+    }
+}
+
+/**
+ * 批量预取文章自定义字段（单次 WHERE cid IN (...) 覆盖 thumb / views / likes / favs / seo_* / series_id 等）
  */
 function wi_prefetch_post_fields($source)
 {
@@ -812,7 +891,7 @@ function wi_post_fields_map($cid)
 }
 
 /**
- * 批量预取文章分类（单次 JOIN 查询替代列表循环中每篇 1 次 CategoryRelated 查询）
+ * 批量预取文章分类（优先仅查主键覆盖索引 relationships + 复用缓存分类树，移除 SQL ORDER BY 改 PHP 内存排序）
  */
 function wi_prefetch_post_categories($source)
 {
@@ -833,28 +912,75 @@ function wi_prefetch_post_categories($source)
     }
     try {
         $db = \Typecho\Db::get();
-        $rows = $db->fetchAll(
-            $db->select('r.cid', 'm.mid', 'm.name', 'm.slug', 'm.description', 'm.order', 'm.parent', 'm.count')
-                ->from('table.relationships AS r')
-                ->join('table.metas AS m', 'r.mid = m.mid', \Typecho\Db::INNER_JOIN)
-                ->where('m.type = ?', 'category')
-                ->where('r.cid IN ?', $missing)
-                ->order('m.order', \Typecho\Db::SORT_ASC)
-                ->order('m.mid', \Typecho\Db::SORT_ASC)
-        ) ?: [];
-        foreach ($rows as $row) {
-            $cid = intval($row['cid']);
-            $slug = (string) $row['slug'];
-            $store[$cid][] = [
-                'mid'         => intval($row['mid']),
-                'name'        => (string) $row['name'],
-                'slug'        => $slug,
-                'description' => (string) ($row['description'] ?? ''),
-                'order'       => intval($row['order'] ?? 0),
-                'parent'      => intval($row['parent'] ?? 0),
-                'count'       => intval($row['count'] ?? 0),
-                'permalink'   => wi_category_url($slug),
-            ];
+        $allCats = wi_all_categories_cached();
+        $catByMid = [];
+        if (!empty($allCats['rows']) && is_array($allCats['rows'])) {
+            foreach ($allCats['rows'] as $idx => $cr) {
+                $mid = intval($cr['mid'] ?? 0);
+                if ($mid > 0) {
+                    $catByMid[$mid] = [
+                        'mid'         => $mid,
+                        'name'        => (string) ($cr['name'] ?? ''),
+                        'slug'        => (string) ($cr['slug'] ?? ''),
+                        'description' => '',
+                        'order'       => isset($cr['order']) ? intval($cr['order']) : intval($idx),
+                        'parent'      => intval($cr['parent'] ?? 0),
+                        'count'       => intval($cr['count'] ?? 0),
+                        'permalink'   => isset($cr['url']) && $cr['url'] !== '' ? (string) $cr['url'] : wi_category_url((string) ($cr['slug'] ?? '')),
+                    ];
+                }
+            }
+        }
+
+        if (!empty($catByMid)) {
+            // 仅查 typecho_relationships 主键覆盖索引，零 JOIN、零 Using temporary/filesort
+            $relRows = $db->fetchAll(
+                $db->select('cid', 'mid')
+                    ->from('table.relationships')
+                    ->where('cid IN ?', $missing)
+            ) ?: [];
+            foreach ($relRows as $rel) {
+                $mid = intval($rel['mid']);
+                if (!isset($catByMid[$mid])) {
+                    continue;
+                }
+                $cid = intval($rel['cid']);
+                $store[$cid][] = $catByMid[$mid];
+            }
+        } else {
+            // 回退路径：仍移除 SQL ORDER BY 避免 Using temporary; Using filesort
+            $rows = $db->fetchAll(
+                $db->select('r.cid', 'm.mid', 'm.name', 'm.slug', 'm.description', 'm.order', 'm.parent', 'm.count')
+                    ->from('table.relationships AS r')
+                    ->join('table.metas AS m', 'r.mid = m.mid', \Typecho\Db::INNER_JOIN)
+                    ->where('m.type = ?', 'category')
+                    ->where('r.cid IN ?', $missing)
+            ) ?: [];
+            foreach ($rows as $row) {
+                $cid = intval($row['cid']);
+                $slug = (string) $row['slug'];
+                $store[$cid][] = [
+                    'mid'         => intval($row['mid']),
+                    'name'        => (string) $row['name'],
+                    'slug'        => $slug,
+                    'description' => (string) ($row['description'] ?? ''),
+                    'order'       => intval($row['order'] ?? 0),
+                    'parent'      => intval($row['parent'] ?? 0),
+                    'count'       => intval($row['count'] ?? 0),
+                    'permalink'   => wi_category_url($slug),
+                ];
+            }
+        }
+
+        // PHP 内存按 order ASC, mid ASC 排序
+        foreach ($missing as $cid) {
+            if (count($store[$cid]) > 1) {
+                usort($store[$cid], static function ($a, $b) {
+                    $oa = intval($a['order'] ?? 0);
+                    $ob = intval($b['order'] ?? 0);
+                    return $oa === $ob ? (intval($a['mid']) <=> intval($b['mid'])) : ($oa <=> $ob);
+                });
+            }
         }
     } catch (\Throwable $e) {
         // 静默忽略
@@ -862,20 +988,30 @@ function wi_prefetch_post_categories($source)
 }
 
 /**
- * 获取文章分类列表（优先命中批量预取表，未预取时回退 $archive->categories）
+ * 获取文章分类列表（支持传 Archive 对象或整数 CID，优先命中批量预取表）
  */
 function wi_post_categories($archive)
 {
-    if (!is_object($archive)) {
+    $cid = 0;
+    if (is_int($archive) || is_numeric($archive)) {
+        $cid = intval($archive);
+    } elseif (is_object($archive)) {
+        $cid = isset($archive->cid) ? intval($archive->cid) : 0;
+    } else {
         return [];
     }
-    $cid = isset($archive->cid) ? intval($archive->cid) : 0;
+
     if ($cid > 0) {
         $store = &wi_prefetch_store('categories');
         if (array_key_exists($cid, $store)) {
             return $store[$cid];
         }
     }
+
+    if (!is_object($archive)) {
+        return [];
+    }
+
     try {
         $cats = $archive->categories;
         return is_array($cats) ? $cats : [];
@@ -1114,6 +1250,10 @@ function wi_recent_posts_cached($limit = 5): array
  */
 function wi_thumbnail($archive, $fallback = '')
 {
+    if (is_object($archive) && isset($archive->_thumb) && is_string($archive->_thumb) && $archive->_thumb !== '') {
+        return $archive->_thumb;
+    }
+
     $cfg = wi_display_settings();
     $thumb = wi_post_field($archive, 'thumb', '');
     if ($thumb !== '' && wi_is_default_thumb($thumb)) {
@@ -1167,7 +1307,12 @@ function wi_thumbnail($archive, $fallback = '')
     }
 
     if ($thumb === '') {
-        $thumb = $fallback !== '' ? $fallback : wi_theme_image('assets/img/thumb.jpg');
+        $customDefaultThumb = isset($cfg['default_thumb']) ? wi_safe_cover((string) $cfg['default_thumb']) : '';
+        if ($customDefaultThumb !== '') {
+            $thumb = $customDefaultThumb;
+        } else {
+            $thumb = $fallback !== '' ? $fallback : wi_theme_image('assets/img/thumb.jpg');
+        }
     }
 
     return $thumb;
@@ -1186,10 +1331,159 @@ function wi_is_default_thumb($url)
 }
 
 /**
+ * 检测本地 /usr/uploads/ 图片是否存在同目录 *-480w.webp 列表缩略图并输出响应式属性
+ * 使用请求级 L1 + APCu 内存缓存避免重复文件系统 stat，不存在时安全回退原图。
+ */
+function wi_thumb_480w_attrs(string $url, string $sizes = ''): string
+{
+    static $existsMemo = [];
+    static $siteHost = null;
+
+    $url = trim($url);
+    if ($url === '') {
+        return 'src=""';
+    }
+
+    $parts = @parse_url($url);
+    $path = (is_array($parts) && isset($parts['path'])) ? (string) $parts['path'] : '';
+    if ($path === '' || strpos($path, '/usr/uploads/') !== 0 || strpos($path, '..') !== false) {
+        return 'src="' . wi_esc($url) . '"';
+    }
+
+    $host = (is_array($parts) && isset($parts['host'])) ? strtolower((string) $parts['host']) : '';
+    if ($host !== '') {
+        if ($siteHost === null) {
+            try {
+                $siteHost = strtolower((string) parse_url((string) \Widget\Options::alloc()->siteUrl, PHP_URL_HOST));
+            } catch (\Throwable $e) {
+                $siteHost = '';
+            }
+        }
+        if ($siteHost !== '' && $host !== $siteHost) {
+            return 'src="' . wi_esc($url) . '"';
+        }
+    }
+
+    // 已经是 480w 或非光栅格式直接返回原图
+    if (preg_match('/-480w\.webp$/i', $path) || !preg_match('/\.(?:webp|jpe?g|png)$/i', $path)) {
+        return 'src="' . wi_esc($url) . '"';
+    }
+
+    $thumbRelPath = (string) preg_replace('/\.(?:webp|jpe?g|png)$/i', '-480w.webp', $path);
+    $has480 = null;
+
+    if (array_key_exists($thumbRelPath, $existsMemo)) {
+        $has480 = $existsMemo[$thumbRelPath];
+    } else {
+        $apcuAvailable = function_exists('apcu_fetch') && function_exists('apcu_store');
+        $apcuKey = 'wi_t480_' . md5($thumbRelPath);
+        if ($apcuAvailable) {
+            $ok = false;
+            $val = @apcu_fetch($apcuKey, $ok);
+            if ($ok) {
+                $has480 = (bool) $val;
+            }
+        }
+        if ($has480 === null) {
+            $diskPath = rtrim(__TYPECHO_ROOT_DIR__, '/\\') . rawurldecode($thumbRelPath);
+            $has480 = is_file($diskPath);
+            if ($apcuAvailable) {
+                @apcu_store($apcuKey, $has480 ? 1 : 0, 600);
+            }
+        }
+        $existsMemo[$thumbRelPath] = $has480;
+    }
+
+    if (!$has480) {
+        return 'src="' . wi_esc($url) . '"';
+    }
+
+    $thumbUrl = $thumbRelPath;
+    if ($host !== '') {
+        $scheme = isset($parts['scheme']) ? (string) $parts['scheme'] : 'https';
+        $port = isset($parts['port']) ? (':' . intval($parts['port'])) : '';
+        $thumbUrl = $scheme . '://' . $parts['host'] . $port . $thumbRelPath;
+    }
+
+    // 列表缩略图最大展示宽 <=360px：直接输出 480w 副本，避免 3x DPR 移动端因 srcset 回退拉取 1200w 大原图
+    return 'src="' . wi_esc($thumbUrl) . '"';
+}
+
+/**
+ * 将 contents 数据库行转为兼容 wi_render_post_card() / wi_thumbnail() 的轻量对象
+ */
+if (!function_exists('wi_home_row_to_item')) {
+    function wi_home_row_to_item(array $row)
+    {
+        $cid = intval($row['cid'] ?? 0);
+        $created = intval($row['created'] ?? 0);
+        $permalink = isset($row['permalink']) && is_string($row['permalink']) ? trim($row['permalink']) : '';
+        if ($permalink === '') {
+            $options = \Widget\Options::alloc();
+            $routeParams = [
+                'cid'   => $cid,
+                'slug'  => (string) ($row['slug'] ?? ''),
+                'year'  => date('Y', $created),
+                'month' => date('m', $created),
+                'day'   => date('d', $created),
+            ];
+            try {
+                $permalink = (string) \Typecho\Router::url('post', $routeParams, $options->index);
+            } catch (\Throwable $e) {
+                $permalink = '';
+            }
+            if ($permalink === '' || strpos($permalink, '{') !== false) {
+                $permalink = wi_home_url('archives/' . $cid . '/');
+            }
+        }
+        $isProtected = isset($row['password']) && (string) $row['password'] !== '';
+        $title = $isProtected ? _t('此内容被密码保护') : (string) ($row['title'] ?? '');
+        $text = $isProtected ? '' : (string) ($row['text'] ?? '');
+
+        $obj = (object) [
+            'cid'         => $cid,
+            'title'       => $title,
+            'slug'        => (string) ($row['slug'] ?? ''),
+            'created'     => $created,
+            'modified'    => intval($row['modified'] ?? $created),
+            'text'        => $text,
+            'commentsNum' => intval($row['commentsNum'] ?? 0),
+            'permalink'   => $permalink,
+            'categories'  => isset($row['_categories']) && is_array($row['_categories'])
+                ? $row['_categories']
+                : wi_post_categories($cid),
+        ];
+        if (isset($row['_thumb']) && is_string($row['_thumb'])) {
+            $obj->_thumb = $row['_thumb'];
+        }
+        if (isset($row['_excerpt_clean']) && is_string($row['_excerpt_clean'])) {
+            $obj->_excerpt_clean = $row['_excerpt_clean'];
+        }
+        if (isset($row['_reading_mins'])) {
+            $obj->_reading_mins = intval($row['_reading_mins']);
+        }
+        return $obj;
+    }
+}
+
+/**
  * 安全生成卡片摘要（直读原始 $archive->text，先彻底剥离隐藏短代码再清理 Markdown/HTML，跳过 Markdown+AutoP）
  */
 function wi_excerpt($archive, $length = 72, $trim = '…')
 {
+    if (is_object($archive) && isset($archive->_excerpt_clean) && is_string($archive->_excerpt_clean)) {
+        $preText = $archive->_excerpt_clean;
+        if ($preText === '') {
+            return '';
+        }
+        if (function_exists('mb_strlen') && function_exists('mb_substr')) {
+            return mb_strlen($preText, 'UTF-8') > $length
+                ? (mb_substr($preText, 0, $length, 'UTF-8') . $trim)
+                : $preText;
+        }
+        return strlen($preText) > $length ? (substr($preText, 0, $length) . $trim) : $preText;
+    }
+
     $raw = wi_raw_post_text($archive);
     if ($raw === '') {
         return '';
@@ -1319,6 +1613,44 @@ function wi_likes($archive, $fresh = false)
                 ->from('table.fields')
                 ->where('cid = ?', $cid)
                 ->where('name = ?', 'likes')
+                ->limit(1)
+        );
+        if (!$row) {
+            return 0;
+        }
+        $val = intval($row['int_value']);
+        if ($val === 0 && isset($row['str_value']) && is_numeric($row['str_value'])) {
+            $val = intval($row['str_value']);
+        }
+        return max(0, $val);
+    } catch (\Throwable $e) {
+        return 0;
+    }
+}
+
+/**
+ * 获取文章收藏数（优先命中批量预取表，零额外 SQL）
+ */
+function wi_favs($archive, $fresh = false)
+{
+    if (function_exists('wi_post_favs')) {
+        return wi_post_favs($archive, (bool) $fresh);
+    }
+    $cid = is_object($archive) && isset($archive->cid) ? intval($archive->cid) : intval($archive);
+    if ($cid <= 0) {
+        return 0;
+    }
+    if (!$fresh) {
+        $map = wi_post_fields_map($cid);
+        return isset($map['favs']) ? max(0, intval($map['favs'])) : 0;
+    }
+    try {
+        $db = \Typecho\Db::get();
+        $row = $db->fetchRow(
+            $db->select('int_value', 'str_value')
+                ->from('table.fields')
+                ->where('cid = ?', $cid)
+                ->where('name = ?', 'favs')
                 ->limit(1)
         );
         if (!$row) {
@@ -1808,6 +2140,12 @@ function wi_all_categories_cached()
         return $data;
     }
 
+    $bundle = wi_front_bundle();
+    if (is_array($bundle) && isset($bundle['cat_tree']) && is_array($bundle['cat_tree'])
+        && isset($bundle['cat_tree']['rows'], $bundle['cat_tree']['by_slug'])) {
+        return $data = $bundle['cat_tree'];
+    }
+
     $cached = wi_cache_get('site_cat_tree');
     if (is_array($cached) && isset($cached['rows'], $cached['by_slug'])) {
         return $data = $cached;
@@ -1826,12 +2164,16 @@ function wi_all_categories_cached()
         ) ?: [];
 
         $metaMap = [];
-        $class = wi_admin_class();
-        if ($class && method_exists($class, 'categoryMetaMap')) {
-            try {
-                $metaMap = $class::categoryMetaMap();
-            } catch (\Throwable $e) {
-                $metaMap = [];
+        if (is_array($bundle) && isset($bundle['cat_meta_map']) && is_array($bundle['cat_meta_map'])) {
+            $metaMap = $bundle['cat_meta_map'];
+        } else {
+            $class = wi_admin_class();
+            if ($class && method_exists($class, 'categoryMetaMap')) {
+                try {
+                    $metaMap = $class::categoryMetaMap();
+                } catch (\Throwable $e) {
+                    $metaMap = [];
+                }
             }
         }
 
@@ -1845,6 +2187,7 @@ function wi_all_categories_cached()
                 'slug'   => $slug,
                 'count'  => intval($row['count']),
                 'parent' => intval($row['parent']),
+                'order'  => intval($row['order'] ?? 0),
                 'url'    => wi_category_url($slug),
                 'meta'   => isset($metaMap[$mid]) ? $metaMap[$mid] : [],
             ];
@@ -2217,6 +2560,9 @@ function wi_relative_time($timestamp)
  */
 function wi_reading_time($content)
 {
+    if (is_object($content) && isset($content->_reading_mins) && intval($content->_reading_mins) > 0) {
+        return intval($content->_reading_mins);
+    }
     $raw = is_object($content) ? wi_raw_post_text($content) : (string) $content;
     $text = trim(strip_tags(wi_strip_hidden_shortcodes($raw)));
     $length = function_exists('mb_strlen') ? mb_strlen($text, 'UTF-8') : strlen($text);
@@ -2224,10 +2570,13 @@ function wi_reading_time($content)
 }
 
 /**
- * 文章正文渲染入口（委派至 inc/shortcodes.php）
+ * 文章正文渲染入口（按需加载 inc/shortcodes.php 并委派渲染）
  */
 function wi_render_content($archive, $echo = true, $skipFirstImgLazy = true)
 {
+    if (!function_exists('wi_shortcodes_render') && file_exists(__DIR__ . '/inc/shortcodes.php')) {
+        require_once __DIR__ . '/inc/shortcodes.php';
+    }
     if (function_exists('wi_shortcodes_render')) {
         return wi_shortcodes_render($archive, $echo, $skipFirstImgLazy);
     }
@@ -2448,6 +2797,11 @@ function wi_home_layout(): array
         return $layout;
     }
 
+    $bundle = wi_front_bundle();
+    if (is_array($bundle) && isset($bundle['home_layout']) && is_array($bundle['home_layout']) && !empty($bundle['home_layout'])) {
+        return $layout = $bundle['home_layout'];
+    }
+
     $class = wi_admin_class();
     if ($class && method_exists($class, 'homeLayout')) {
         try {
@@ -2470,6 +2824,7 @@ function wi_default_display_settings(): array
 {
     return [
         // 图 7: 文章列表与缩略图
+        'default_thumb'        => '',
         'random_thumbs'        => [],
         'thumb_fit'            => 'cover',         // cover | auto | contain
         'thumb_position'       => 'center center', // left top .. right bottom
@@ -2484,13 +2839,14 @@ function wi_default_display_settings(): array
         'list_show_meta_bar'   => true,
         'meta_show_date'       => true,
         'meta_show_likes'      => false,
+        'meta_show_favs'       => false,
         'meta_show_views'      => true,
         'meta_show_comments'   => true,
         'meta_show_reading'    => false,
         'pagination_mode'      => 'pagination',    // pagination | loadmore | infinite
 
         // 图 8: 文章内容页
-        'post_style'           => 'standard',      // standard | centered | resource_top
+        'post_style'           => 'standard',      // standard | centered | resource_top | hero
         'post_tab_layout'      => false,
         'video_logo'           => '',
         'show_breadcrumb'      => true,
@@ -2498,6 +2854,7 @@ function wi_default_display_settings(): array
         'top_show_cat'         => true,
         'top_show_views'       => true,
         'top_show_likes'       => false,
+        'top_show_favs'        => false,
         'top_show_reading'     => true,
         'top_show_comments'    => true,
         'show_top_media'       => true,
@@ -2506,10 +2863,13 @@ function wi_default_display_settings(): array
         'show_bottom_tags'     => true,
         'show_bottom_author'   => false,
         'btn_share'            => true,
+        'btn_poster'           => true,
+        'btn_fav'              => true,
         'btn_copy'             => true,
         'btn_like'             => true,
         'show_prev_next'       => true,
         'related_count'        => 4,
+        'post_faq_items'       => [],
     ];
 }
 
@@ -2524,6 +2884,11 @@ function wi_display_settings(): array
     }
 
     $defaults = wi_default_display_settings();
+    $bundle = wi_front_bundle();
+    if (is_array($bundle) && isset($bundle['display_settings']) && is_array($bundle['display_settings'])) {
+        return $settings = array_merge($defaults, $bundle['display_settings']);
+    }
+
     $class = wi_admin_class();
     if ($class && method_exists($class, 'displaySettings')) {
         try {
@@ -2594,6 +2959,7 @@ function wi_render_post_card($item, array $opts = [])
 
     $metaShowDate     = !empty($cfg['meta_show_date']);
     $metaShowLikes    = !empty($cfg['meta_show_likes']);
+    $metaShowFavs     = !empty($cfg['meta_show_favs']);
     $metaShowViews    = !empty($cfg['meta_show_views']);
     $metaShowComments = !empty($cfg['meta_show_comments']);
     $metaShowReading  = !empty($cfg['meta_show_reading']);
@@ -2645,7 +3011,9 @@ function wi_render_post_card($item, array $opts = [])
     $title = (string) $item->title;
     $excerptLen = isset($opts['excerpt_length']) ? max(20, intval($opts['excerpt_length'])) : 68;
     $excerptText = $showExcerpt ? wi_excerpt($item, $excerptLen) : '';
-    $hasAnyMeta = $showMetaBar && ($metaShowDate || $metaShowLikes || $metaShowViews || $metaShowComments || $metaShowReading);
+    $hasAnyMeta = $showMetaBar && ($metaShowDate || $metaShowLikes || $metaShowFavs || $metaShowViews || $metaShowComments || $metaShowReading);
+    $openNewTab = function_exists('wi_theme_opt') && (bool) wi_theme_opt('main_target_blank', false);
+    $linkTargetAttr = $openNewTab ? ' target="_blank" rel="noopener"' : '';
 
     $cardThumb = '';
     $cardIsDefaultThumb = true;
@@ -2653,12 +3021,18 @@ function wi_render_post_card($item, array $opts = [])
         $cardThumb = wi_thumbnail($item);
         $cardIsDefaultThumb = wi_is_default_thumb($cardThumb);
     }
+
+    $isPriority = !empty($opts['priority']);
+    $isEager = $isPriority || !empty($opts['eager']);
+    $imgLoadAttr = $isPriority
+        ? ' fetchpriority="high" decoding="async"'
+        : ($isEager ? ' decoding="async"' : ' loading="lazy" decoding="async"');
     ?>
     <article class="post-card is-card-<?php echo wi_esc($style); ?>" data-cats="<?php echo wi_esc(implode(' ', $postCats)); ?>">
         <?php if ($style !== 'minimal'): ?>
-            <a class="post-card-thumb<?php echo $cardIsDefaultThumb ? ' is-default-thumb' : ''; ?>" href="<?php echo wi_esc($permalink); ?>" tabindex="-1" aria-hidden="true">
+            <a class="post-card-thumb<?php echo $cardIsDefaultThumb ? ' is-default-thumb' : ''; ?>" href="<?php echo wi_esc($permalink); ?>"<?php echo $linkTargetAttr; ?> tabindex="-1" aria-hidden="true">
                 <?php if (!$cardIsDefaultThumb): ?>
-                    <img src="<?php echo wi_esc($cardThumb); ?>" alt="<?php echo wi_esc($title); ?>" loading="lazy" width="640" height="400">
+                    <img <?php echo wi_thumb_480w_attrs($cardThumb); ?> alt="<?php echo wi_esc($title); ?>"<?php echo $imgLoadAttr; ?> width="640" height="400">
                 <?php endif; ?>
                 <?php if ($hasPrimaryCat): ?>
                     <span class="post-card-cat"><?php echo wi_esc($primaryCat['name']); ?></span>
@@ -2680,7 +3054,7 @@ function wi_render_post_card($item, array $opts = [])
                 </div>
             <?php endif; ?>
             <<?php echo $titleTag; ?> class="post-card-title">
-                <a href="<?php echo wi_esc($permalink); ?>"><?php echo wi_esc($title); ?></a>
+                <a href="<?php echo wi_esc($permalink); ?>"<?php echo $linkTargetAttr; ?>><?php echo wi_esc($title); ?></a>
             </<?php echo $titleTag; ?>>
             <?php if ($excerptText !== ''): ?>
                 <p class="post-card-excerpt"><?php echo wi_esc($excerptText); ?></p>
@@ -2695,6 +3069,9 @@ function wi_render_post_card($item, array $opts = [])
                     <?php endif; ?>
                     <?php if ($metaShowLikes): ?>
                         <span class="meta-likes"><?php echo wi_icon('thumbs-up'); ?><?php echo intval(wi_likes($item)); ?></span>
+                    <?php endif; ?>
+                    <?php if ($metaShowFavs): ?>
+                        <span class="meta-favs"><?php echo wi_icon('bookmark'); ?><?php echo intval(wi_favs($item)); ?></span>
                     <?php endif; ?>
                     <?php if ($metaShowViews): ?>
                         <span class="meta-views"><?php echo wi_icon('eye'); ?><?php echo intval(wi_views($item)); ?></span>
@@ -2769,24 +3146,61 @@ function wi_admin_class()
 }
 
 /**
- * 读取自定义菜单树
+ * 单键读取前台引导配置包（接入 WiAdmin\Db::frontBundle，未升级时安全返回 null 回退）
+ */
+function wi_front_bundle(): ?array
+{
+    static $bundles = [];
+    $loggedIn = false;
+    try {
+        $loggedIn = (bool) \Widget\User::alloc()->hasLogin();
+    } catch (\Throwable $e) {
+        $loggedIn = false;
+    }
+    $k = $loggedIn ? 1 : 0;
+    if (array_key_exists($k, $bundles)) {
+        return $bundles[$k];
+    }
+    $class = wi_admin_class();
+    if ($class && method_exists($class, 'frontBundle')) {
+        try {
+            $b = $class::frontBundle($loggedIn);
+            if (is_array($b) && !empty($b)) {
+                return $bundles[$k] = $b;
+            }
+        } catch (\Throwable $e) {
+            // 回退逐项读取
+        }
+    }
+    return $bundles[$k] = null;
+}
+
+/**
+ * 读取自定义菜单树（优先命中 frontBundle 5 位置菜单，零额外文件读取）
  */
 function wi_custom_menu($location = 'main')
 {
+    $loc = (string) $location;
+    $bundle = wi_front_bundle();
+    if (is_array($bundle) && isset($bundle['menus']) && is_array($bundle['menus'])
+        && array_key_exists($loc, $bundle['menus']) && is_array($bundle['menus'][$loc])) {
+        return $bundle['menus'][$loc];
+    }
+
     $class = wi_admin_class();
     if (!$class) {
         return [];
     }
     try {
         $user = \Widget\User::alloc();
-        return $class::menuTree((string) $location, (bool) $user->hasLogin());
+        return $class::menuTree($loc, (bool) $user->hasLogin());
     } catch (\Throwable $e) {
         return [];
     }
 }
 
 /**
- * 分类增强数据（按分类 mid 缓存）
+ * 分类增强数据（优先命中 frontBundle cat_meta_map，按分类 mid 缓存）
  */
 function wi_category_meta($mid)
 {
@@ -2796,6 +3210,13 @@ function wi_category_meta($mid)
         return [];
     }
     if (!isset($cache[$mid])) {
+        $bundle = wi_front_bundle();
+        if (is_array($bundle) && isset($bundle['cat_meta_map']) && is_array($bundle['cat_meta_map'])) {
+            $cache[$mid] = isset($bundle['cat_meta_map'][$mid]) && is_array($bundle['cat_meta_map'][$mid])
+                ? $bundle['cat_meta_map'][$mid]
+                : [];
+            return $cache[$mid];
+        }
         $class = wi_admin_class();
         $cache[$mid] = $class ? $class::categoryMeta($mid) : [];
     }
@@ -2930,6 +3351,11 @@ function wi_render_popup($archive)
         }
 
         if ($popup === null) {
+            $bundle = wi_front_bundle();
+            if (is_array($bundle) && array_key_exists('popups_enabled', $bundle)
+                && is_array($bundle['popups_enabled']) && empty($bundle['popups_enabled'])) {
+                return;
+            }
             $type = 'home';
             $slug = '';
             if ($archive->is('post')) {
@@ -3003,12 +3429,77 @@ function wi_render_popups($archive)
     wi_render_popup($archive);
 }
 
+/**
+ * 安全 HTML 输出压缩（严格保护 <pre>/<code>/<textarea>/<script>/<style>，仅压缩标签间缩进换行空白）
+ */
+function wi_minify_html($html)
+{
+    if (!is_string($html) || strlen($html) < 256) {
+        return $html;
+    }
+    if (function_exists('headers_list')) {
+        foreach (headers_list() as $hdr) {
+            if (stripos($hdr, 'Content-Type:') === 0 && stripos($hdr, 'text/html') === false) {
+                return $html;
+            }
+        }
+    }
+    if (stripos($html, '<!doctype') === false && stripos($html, '<html') === false) {
+        return $html;
+    }
+
+    $preserved = [];
+    $work = preg_replace_callback(
+        '/<(pre|code|textarea|script|style)\b[^>]*>.*?<\/\1>/is',
+        static function ($m) use (&$preserved) {
+            $token = "\x01WI_KEEP_" . count($preserved) . "\x02";
+            $preserved[$token] = $m[0];
+            return $token;
+        },
+        $html
+    );
+    if (!is_string($work)) {
+        return $html;
+    }
+
+    // 去除常规 HTML 注释（保留条件注释）
+    $step = preg_replace('/<!--(?!\[if\b|<!).*?-->/s', '', $work);
+    if (!is_string($step)) {
+        return $html;
+    }
+    // 仅消除跨行标签间纯缩进空白（保留同行内联标签间单空格）
+    $step = preg_replace('/>\s*\r?\n\s*</', '><', $step);
+    if (!is_string($step)) {
+        return $html;
+    }
+    // 折叠剩余换行及行首尾缩进为单空格，并清理标签闭合前多余空白
+    $step = preg_replace('/[ \t]*\r?\n[ \t]*/', ' ', $step);
+    if (!is_string($step)) {
+        return $html;
+    }
+    $step = preg_replace('/[ \t]{2,}/', ' ', $step);
+    if (!is_string($step)) {
+        return $html;
+    }
+    $step = preg_replace('/\s+>/', '>', $step);
+    if (!is_string($step)) {
+        return $html;
+    }
+
+    $out = !empty($preserved) ? strtr($step, $preserved) : $step;
+    return trim($out);
+}
+
 /* -------------------------------------------------------------------------
- * 模块化扩展加载（短代码引擎 + SEO 基建）
+ * 模块化扩展按路由按需加载：
+ * - inc/theme-options.php & inc/seo.php：全站轻量基础层
+ * - inc/home-modules.php (102KB)：仅由 index.php 按需加载
+ * - inc/sidebar-widgets.php (48KB)：仅由 post.php 按需加载
+ * - inc/shortcodes.php (34KB)：仅由 post.php 与 wi_render_content() 按需加载
  * ---------------------------------------------------------------------- */
 
-if (file_exists(__DIR__ . '/inc/shortcodes.php')) {
-    require_once __DIR__ . '/inc/shortcodes.php';
+if (file_exists(__DIR__ . '/inc/theme-options.php')) {
+    require_once __DIR__ . '/inc/theme-options.php';
 }
 if (file_exists(__DIR__ . '/inc/seo.php')) {
     require_once __DIR__ . '/inc/seo.php';

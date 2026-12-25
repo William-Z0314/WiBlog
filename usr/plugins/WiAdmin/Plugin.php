@@ -49,6 +49,8 @@ class Plugin implements PluginInterface
     /** 运营中心面板文件列表（相对 usr/plugins） */
     public const PANELS = [
         ['WiAdmin/panels/dashboard.php', '运营总览', '站点数据与待办'],
+        ['WiAdmin/panels/theme-settings.php', '主题设置', '全站外观、布局、筛选与优化配置'],
+        ['WiAdmin/panels/customizer.php', '可视化自定义', '多端实时预览与首页/侧栏可视化编排'],
         ['WiAdmin/panels/homepage.php', '主页组件', '主页可视化组件编排与设计'],
         ['WiAdmin/panels/popups.php', '弹窗管理', '全站弹窗与公告'],
         ['WiAdmin/panels/coupons.php', '优惠码', '结构化优惠码与返利统计'],
@@ -232,11 +234,49 @@ class Plugin implements PluginInterface
             $registeredFiles = is_array($panelTable) && isset($panelTable['file']) && is_array($panelTable['file'])
                 ? $panelTable['file']
                 : [];
-            if (!in_array(urlencode('WiAdmin/panels/homepage.php'), $registeredFiles, true)) {
+            $needSync = !in_array(urlencode('WiAdmin/panels/homepage.php'), $registeredFiles, true)
+                || !in_array(urlencode('WiAdmin/panels/theme-settings.php'), $registeredFiles, true)
+                || !in_array(urlencode('WiAdmin/panels/customizer.php'), $registeredFiles, true);
+            if ($needSync) {
                 self::syncPanels();
             }
 
             $script = basename((string) ($_SERVER['SCRIPT_NAME'] ?? ''));
+
+            // 后台登录地址安全口令保护（仅保护未登录请求访问 /admin/login.php，不锁死已登录管理员或前台 Modal）
+            if ($script === 'login.php') {
+                $user = \Widget\User::alloc();
+                if (!$user->hasLogin()) {
+                    $opts = Db::themeOptions();
+                    $secret = trim((string) ($opts['admin_login_secret'] ?? ''));
+                    if ($secret !== '') {
+                        $request = \Typecho\Request::getInstance();
+                        $param = trim((string) $request->get('security', ''));
+                        $cookieName = 'wi_login_gate';
+                        $expectedCookie = hash_hmac('sha256', 'login_gate|' . $secret, Db::securityKey());
+                        $cookieVal = isset($_COOKIE[$cookieName]) ? (string) $_COOKIE[$cookieName] : '';
+                        if ($param !== '' && hash_equals($secret, $param)) {
+                            if (!headers_sent()) {
+                                $secure = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off');
+                                setcookie($cookieName, $expectedCookie, [
+                                    'expires'  => time() + 1800,
+                                    'path'     => '/',
+                                    'secure'   => $secure,
+                                    'httponly' => true,
+                                    'samesite' => 'Lax',
+                                ]);
+                            }
+                        } elseif ($cookieVal === '' || !hash_equals($expectedCookie, $cookieVal)) {
+                            http_response_code(404);
+                            header('Content-Type: text/html; charset=UTF-8');
+                            echo '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><title>404 Not Found</title></head><body style="font-family:sans-serif;text-align:center;padding:80px 20px;color:#475569;"><h1>404</h1><p>页面不存在或需要访问口令。</p></body></html>';
+                            exit;
+                        }
+                    }
+                }
+                return;
+            }
+
             if ($script !== 'write-post.php') {
                 return;
             }
@@ -257,6 +297,53 @@ class Plugin implements PluginInterface
     }
 
     /**
+     * 规范化并校验后台自定义的站点 ICON URL
+     */
+    private static function sanitizeSiteIcon(string $url): string
+    {
+        $raw = trim($url);
+        if ($raw === '' || preg_match('/[\x00-\x1F\x7F\s\'"<>()\\\\]/', $raw)) {
+            return '';
+        }
+        if (preg_match('/^(?:javascript|vbscript|data):/i', $raw)) {
+            return '';
+        }
+        if (strpos($raw, '/') === 0) {
+            return strpos($raw, '//') === 0 ? '' : $raw;
+        }
+        if (!preg_match('#^https?://#i', $raw)) {
+            return '';
+        }
+        $safe = (string) Common::safeUrl($raw);
+        return ($safe !== '' && filter_var($safe, FILTER_VALIDATE_URL)) ? $safe : '';
+    }
+
+    /**
+     * 根据图标路径推导准确 MIME 类型
+     */
+    private static function iconMime(string $url): string
+    {
+        $path = (string) parse_url($url, PHP_URL_PATH);
+        $ext = strtolower((string) pathinfo($path, PATHINFO_EXTENSION));
+        if ($ext === 'webp') {
+            return 'image/webp';
+        }
+        if ($ext === 'svg') {
+            return 'image/svg+xml';
+        }
+        if ($ext === 'ico') {
+            return 'image/x-icon';
+        }
+        if ($ext === 'jpg' || $ext === 'jpeg') {
+            return 'image/jpeg';
+        }
+        if ($ext === 'gif') {
+            return 'image/gif';
+        }
+        return 'image/png';
+    }
+
+    /**
      * 后台 head 注入：全后台统一 WiBlog 现代 UI 皮肤、明暗模式防闪烁与品牌统一
      */
     public static function adminHeader($header)
@@ -267,18 +354,22 @@ class Plugin implements PluginInterface
             $siteUrl = (string) $options->siteUrl;
             $adminUrl = (string) $options->adminUrl;
             $themeImgDir = dirname(__DIR__, 2) . '/themes/wi-blog/assets/img';
-            $logoVer = is_file($themeImgDir . '/logo.svg') ? (string) @filemtime($themeImgDir . '/logo.svg') : Db::VERSION;
-            $favSvgVer = is_file($themeImgDir . '/favicon.svg') ? (string) @filemtime($themeImgDir . '/favicon.svg') : Db::VERSION;
+            $logoVer = is_file($themeImgDir . '/logo.webp') ? (string) @filemtime($themeImgDir . '/logo.webp') : Db::VERSION;
             $favPngVer = is_file($themeImgDir . '/favicon.png') ? (string) @filemtime($themeImgDir . '/favicon.png') : Db::VERSION;
-            $logoUrl = Common::url('usr/themes/wi-blog/assets/img/logo.svg?v=' . $logoVer, $siteUrl);
-            $faviconSvgUrl = Common::url('usr/themes/wi-blog/assets/img/favicon.svg?v=' . $favSvgVer, $siteUrl);
-            $faviconPngUrl = Common::url('usr/themes/wi-blog/assets/img/favicon.png?v=' . $favPngVer, $siteUrl);
+            $defaultLogoUrl = Common::url('usr/themes/wi-blog/assets/img/logo.webp?v=' . $logoVer, $siteUrl);
+            $defaultFaviconUrl = Common::url('usr/themes/wi-blog/assets/img/favicon.png?v=' . $favPngVer, $siteUrl);
+            $customSiteIcon = self::sanitizeSiteIcon((string) ($options->siteIcon ?? ''));
+            $logoUrl = $customSiteIcon !== '' ? $customSiteIcon : $defaultLogoUrl;
+            $faviconPngUrl = $customSiteIcon !== '' ? $customSiteIcon : $defaultFaviconUrl;
+            $faviconMime = $customSiteIcon !== '' ? self::iconMime($customSiteIcon) : 'image/png';
             $isAdmin = false;
             try {
                 $u = \Widget\User::alloc();
                 $isAdmin = $u->hasLogin() && $u->pass('administrator', true);
             } catch (\Throwable $ignore) {
             }
+
+            $script = basename((string) ($_SERVER['SCRIPT_NAME'] ?? ''));
 
             $themeCfg = [
                 'siteTitle' => (string) $options->title,
@@ -288,20 +379,34 @@ class Plugin implements PluginInterface
                 'isAdmin'   => $isAdmin,
             ];
 
+            if ($script === 'options-general.php' && $isAdmin) {
+                $security = Security::alloc();
+                $themeCfg['siteIconUploadUrl'] = $security->getIndex('/action/wiadmin?do=site-icon-upload');
+                $themeCfg['defaultLogoUrl'] = $defaultLogoUrl;
+            }
+
+            if ($script === 'login.php') {
+                $tOpts = Db::themeOptions();
+                $themeCfg['loginBg'] = [
+                    'type'        => (string) ($tOpts['login_bg_type'] ?? 'img'),
+                    'img'         => (string) ($tOpts['login_bg_img'] ?? ''),
+                    'color'       => (string) ($tOpts['login_bg_color'] ?? '#0f172a'),
+                    'accentColor' => (string) ($tOpts['login_accent_color'] ?? '#3b82f6'),
+                ];
+            }
+
             $cssFile = __DIR__ . '/assets/admin-theme.css';
             $jsFile = __DIR__ . '/assets/admin-theme.js';
             $cssVer = is_file($cssFile) ? (string) @filemtime($cssFile) : Db::VERSION;
             $jsVer = is_file($jsFile) ? (string) @filemtime($jsFile) : Db::VERSION;
 
             $header .= "\n<meta name=\"color-scheme\" content=\"light dark\">";
-            $header .= "\n<link rel=\"icon\" type=\"image/svg+xml\" href=\"" . htmlspecialchars($faviconSvgUrl, ENT_QUOTES, 'UTF-8') . "\">";
-            $header .= "\n<link rel=\"icon\" type=\"image/png\" href=\"" . htmlspecialchars($faviconPngUrl, ENT_QUOTES, 'UTF-8') . "\">";
+            $header .= "\n<link rel=\"icon\" type=\"" . htmlspecialchars($faviconMime, ENT_QUOTES, 'UTF-8') . "\" href=\"" . htmlspecialchars($faviconPngUrl, ENT_QUOTES, 'UTF-8') . "\">";
             $header .= "\n<script>(function(){try{var s=localStorage.getItem('wi-theme'),m=document.querySelector('meta[name=\"color-scheme\"]');if(s==='dark'||s==='light'){document.documentElement.setAttribute('data-theme',s);if(m)m.content=s;}else if(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches){document.documentElement.setAttribute('data-theme','dark');}if(document.title&&/typecho/i.test(document.title)){document.title=document.title.replace(/\\s*[-–·|]\\s*Powered by Typecho/gi,' - WiBlog').replace(/Typecho/gi,'WiBlog');}}catch(e){}})();</script>";
             $header .= "\n<script>window.WiAdminThemeConfig=" . json_encode($themeCfg, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) . ";</script>";
             $header .= "\n<link rel=\"stylesheet\" href=\"" . htmlspecialchars(Common::url('WiAdmin/assets/admin-theme.css?v=' . $cssVer, $base), ENT_QUOTES, 'UTF-8') . "\">";
             $header .= "\n<script defer src=\"" . htmlspecialchars(Common::url('WiAdmin/assets/admin-theme.js?v=' . $jsVer, $base), ENT_QUOTES, 'UTF-8') . "\"></script>";
 
-            $script = basename((string) ($_SERVER['SCRIPT_NAME'] ?? ''));
             if ($script === 'options-theme.php') {
                 $tabCssFile = __DIR__ . '/assets/theme-tabs.css';
                 $tabJsFile = __DIR__ . '/assets/theme-tabs.js';
@@ -557,6 +662,21 @@ class Plugin implements PluginInterface
                 $user->logout();
                 Notice::alloc()->set($message, 'error');
                 Options::alloc()->response->redirect(Options::alloc()->loginUrl);
+                return;
+            }
+
+            // 登录成功管理员邮件提醒（受 themeOptions.mail_admin_events 控制，异常隔离）
+            $notifyFile = __DIR__ . '/services/NotifyService.php';
+            if (is_file($notifyFile)) {
+                require_once $notifyFile;
+                if (class_exists('\\TypechoPlugin\\WiAdmin\\Services\\NotifyService') && method_exists('\\TypechoPlugin\\WiAdmin\\Services\\NotifyService', 'onUserEvent')) {
+                    \TypechoPlugin\WiAdmin\Services\NotifyService::onUserEvent('login', [
+                        'uid'        => $uid,
+                        'name'       => (string) $name,
+                        'screenName' => (string) ($user->screenName ?? $name),
+                        'mail'       => (string) ($user->mail ?? ''),
+                    ], $ip);
+                }
             }
         } catch (\Throwable $e) {
             error_log('[WiAdmin] onLoginSuccess: ' . $e->getMessage());

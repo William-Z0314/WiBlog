@@ -134,12 +134,20 @@
             });
         }
 
+        var maxDepth = parseInt(builder.getAttribute('data-max-depth') || '2', 10);
+        if (isNaN(maxDepth) || maxDepth < 0) {
+            maxDepth = 2;
+        }
+        if (maxDepth > 2) {
+            maxDepth = 2;
+        }
+
         function getDepth(el) {
-            return Math.max(0, Math.min(2, parseInt(el.getAttribute('data-depth') || '0', 10) || 0));
+            return Math.max(0, Math.min(maxDepth, parseInt(el.getAttribute('data-depth') || '0', 10) || 0));
         }
 
         function setDepth(el, depth) {
-            var d = Math.max(0, Math.min(2, depth));
+            var d = Math.max(0, Math.min(maxDepth, depth));
             el.setAttribute('data-depth', String(d));
             el.style.setProperty('--depth', String(d));
             var tag = el.querySelector('.wi-mb-depth-tag');
@@ -184,8 +192,8 @@
                 } else if (d > prevDepth + 1) {
                     d = prevDepth + 1;
                 }
-                if (d > 2) {
-                    d = 2;
+                if (d > maxDepth) {
+                    d = maxDepth;
                 }
                 setDepth(item, d);
                 prevDepth = d;
@@ -200,7 +208,7 @@
                     maxSubDepth = Math.max(maxSubDepth, getDepth(node));
                 });
                 var prevItem = idx > 0 ? items[idx - 1] : null;
-                var canIndent = !!prevItem && (d <= getDepth(prevItem)) && (maxSubDepth < 2);
+                var canIndent = maxDepth > 0 && !!prevItem && (d <= getDepth(prevItem)) && (maxSubDepth < maxDepth);
                 var canOutdent = d > 0;
 
                 var upBtn = item.querySelector('[data-mb-act="up"]');
@@ -265,21 +273,66 @@
             box.appendChild(span);
         }
 
+        function updateBadgePreview(item) {
+            var preview = item.querySelector('.wi-mb-badge-preview');
+            if (!preview) {
+                return;
+            }
+            var badgeEl = item.querySelector('[data-field="badge"]');
+            var colorEl = item.querySelector('[data-field="badge_color"]');
+            var text = badgeEl ? badgeEl.value.trim() : '';
+            var color = colorEl ? colorEl.value.trim() : '';
+            preview.className = 'wi-mb-badge-preview';
+            preview.removeAttribute('style');
+            if (!text) {
+                preview.textContent = '';
+                preview.hidden = true;
+                return;
+            }
+            preview.textContent = text;
+            preview.hidden = false;
+            var presets = ['primary', 'danger', 'success', 'warning', 'info'];
+            if (presets.indexOf(color) !== -1) {
+                preview.classList.add('is-' + color);
+            } else if (/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(color)) {
+                preview.style.background = color;
+                preview.style.color = '#fff';
+            }
+        }
+
         function renderPicker(pickerEl, currentVal) {
             while (pickerEl.firstChild) {
                 pickerEl.removeChild(pickerEl.firstChild);
             }
             var cur = (currentVal || '').trim().toLowerCase();
+            var filterInput = document.createElement('input');
+            filterInput.type = 'search';
+            filterInput.className = 'wi-mb-picker-search';
+            filterInput.placeholder = '输入名称快速筛选图标…';
+            pickerEl.appendChild(filterInput);
+
+            var grid = document.createElement('div');
+            grid.className = 'wi-mb-picker-grid';
             iconLib.forEach(function (ic) {
                 var btn = document.createElement('button');
                 btn.type = 'button';
                 btn.className = 'wi-mb-picker-item' + (cur === ('svg:' + ic.name) ? ' is-selected' : '');
                 btn.setAttribute('data-pick-icon', 'svg:' + ic.name);
+                btn.setAttribute('data-search', (ic.name + ' ' + ic.label).toLowerCase());
                 btn.appendChild(createSvgIcon(ic.body));
                 var label = document.createElement('span');
                 label.textContent = ic.label;
                 btn.appendChild(label);
-                pickerEl.appendChild(btn);
+                grid.appendChild(btn);
+            });
+            pickerEl.appendChild(grid);
+
+            filterInput.addEventListener('input', function () {
+                var kw = (filterInput.value || '').trim().toLowerCase();
+                grid.querySelectorAll('.wi-mb-picker-item').forEach(function (b) {
+                    var hay = b.getAttribute('data-search') || '';
+                    b.style.display = (!kw || hay.indexOf(kw) !== -1) ? '' : 'none';
+                });
             });
         }
 
@@ -362,7 +415,7 @@
                 sub.forEach(function (n) {
                     maxSubD = Math.max(maxSubD, getDepth(n));
                 });
-                if (d <= prevD && maxSubD < 2) {
+                if (maxDepth > 0 && d <= prevD && maxSubD < maxDepth) {
                     sub.forEach(function (n) {
                         setDepth(n, getDepth(n) + 1);
                     });
@@ -431,6 +484,8 @@
                 }
             } else if (field === 'icon') {
                 updateIconPreview(item, event.target.value);
+            } else if (field === 'badge' || field === 'badge_color') {
+                updateBadgePreview(item);
             }
         });
 
@@ -446,6 +501,24 @@
             markDirty();
             if (field === 'enabled') {
                 item.classList.toggle('is-disabled', !event.target.checked);
+            } else if (field === 'badge_color_preset') {
+                var hexInput = item.querySelector('[data-field="badge_color"]');
+                var val = event.target.value;
+                if (hexInput) {
+                    if (val === '__custom') {
+                        hexInput.hidden = false;
+                        if (!/^#/.test(hexInput.value)) {
+                            hexInput.value = '#ef4444';
+                        }
+                        hexInput.focus();
+                    } else {
+                        hexInput.hidden = true;
+                        hexInput.value = val;
+                    }
+                }
+                updateBadgePreview(item);
+            } else if (field === 'badge' || field === 'badge_color') {
+                updateBadgePreview(item);
             }
         });
 
@@ -539,6 +612,8 @@
                 var titleEl = item.querySelector('[data-field="title"]');
                 var urlEl = item.querySelector('[data-field="url"]');
                 var iconEl = item.querySelector('[data-field="icon"]');
+                var badgeEl = item.querySelector('[data-field="badge"]');
+                var badgeColorEl = item.querySelector('[data-field="badge_color"]');
                 var targetEl = item.querySelector('[data-field="target"]');
                 var visEl = item.querySelector('[data-field="visibility"]');
                 var enabledEl = item.querySelector('[data-field="enabled"]');
@@ -549,6 +624,8 @@
                     sort: (idx + 1) * 10,
                     title: titleEl ? titleEl.value.trim() : '',
                     icon: iconEl ? iconEl.value.trim() : '',
+                    badge: badgeEl ? badgeEl.value.trim() : '',
+                    badge_color: badgeColorEl ? badgeColorEl.value.trim() : '',
                     target: targetEl ? targetEl.value : '_self',
                     visibility: visEl ? visEl.value : 'all',
                     enabled: enabledEl && enabledEl.checked ? 1 : 0

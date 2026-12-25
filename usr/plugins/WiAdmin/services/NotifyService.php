@@ -220,6 +220,89 @@ class NotifyService
     }
 
     /**
+     * 发送注册邮箱 6 位验证码
+     */
+    public static function sendMailCodeEmail(string $to, string $code): array
+    {
+        if (!self::isSmtpConfigured()) {
+            return ['ok' => false, 'message' => '站点尚未配置 SMTP 发信服务。'];
+        }
+        $options = Options::alloc();
+        $siteTitle = trim((string) $options->title) ?: 'WiBlog';
+        $siteUrl = (string) $options->siteUrl;
+        $body = '<p style="margin:0 0 12px;">您正在 <strong>' . self::e($siteTitle) . '</strong> 注册账号，本次邮箱验证码为：</p>'
+            . '<div style="margin:14px 0;padding:14px 18px;background:#eef2ff;border:1px dashed #6366f1;border-radius:8px;text-align:center;font-size:28px;font-weight:700;letter-spacing:6px;color:#1e40af;font-family:ui-monospace,Menlo,monospace;">'
+            . self::e($code) . '</div>'
+            . '<p style="margin:0;font-size:13px;color:#64748b;">验证码 10 分钟内有效。如非本人操作请忽略本邮件。</p>';
+        $html = self::wrapEmailLayout($siteTitle, '注册邮箱验证码', $body, '', $siteUrl);
+        return self::sendSmtpMail($to, '[' . $siteTitle . '] 注册验证码：' . $code, $html);
+    }
+
+    /**
+     * 用户登录/注册管理员邮件提醒（受 themeOptions.mail_admin_events 控制）
+     *
+     * @param string $event 'login' | 'register'
+     */
+    public static function onUserEvent(string $event, array $userInfo, string $ip = ''): void
+    {
+        try {
+            if (!self::isSmtpConfigured()) {
+                return;
+            }
+            $opts = Db::themeOptions();
+            $events = isset($opts['mail_admin_events']) && is_array($opts['mail_admin_events']) ? $opts['mail_admin_events'] : [];
+            if (!in_array($event, $events, true)) {
+                return;
+            }
+
+            $adminEmail = trim((string) Db::setting('notify_admin_email', ''));
+            if ($adminEmail === '') {
+                $row = Db::db()->fetchRow(
+                    Db::db()->select('mail')->from('table.users')
+                        ->where('group = ?', 'administrator')
+                        ->order('uid', \Typecho\Db::SORT_ASC)
+                        ->limit(1)
+                );
+                if ($row) {
+                    $adminEmail = trim((string) $row['mail']);
+                }
+            }
+            if ($adminEmail === '') {
+                $adminEmail = trim((string) Db::setting('smtp_user', ''));
+            }
+            if ($adminEmail === '' || !filter_var($adminEmail, FILTER_VALIDATE_EMAIL)) {
+                return;
+            }
+
+            $options = Options::alloc();
+            $siteTitle = trim((string) $options->title) ?: 'WiBlog';
+            $adminUrl = (string) $options->adminUrl;
+            $uName = trim((string) ($userInfo['name'] ?? ''));
+            $uScreen = trim((string) ($userInfo['screenName'] ?? $uName));
+            $uMail = trim((string) ($userInfo['mail'] ?? ''));
+            $isReg = ($event === 'register');
+            $title = $isReg ? '新用户注册提醒' : '用户登录提醒';
+            $subject = '[' . $siteTitle . '] ' . $title . '：' . ($uScreen !== '' ? $uScreen : $uName);
+
+            $body = '<p style="margin:0 0 12px;">站点有新的' . ($isReg ? '用户注册' : '账号登录') . '事件：</p>'
+                . '<table style="width:100%;border-collapse:collapse;font-size:13px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;">'
+                . '<tr><td style="padding:8px 12px;color:#64748b;width:96px;">用户名</td><td style="padding:8px 12px;color:#0f172a;font-weight:600;">' . self::e($uName) . '</td></tr>'
+                . ($uMail !== '' ? '<tr><td style="padding:8px 12px;color:#64748b;">邮箱</td><td style="padding:8px 12px;color:#0f172a;">' . self::e($uMail) . '</td></tr>' : '')
+                . '<tr><td style="padding:8px 12px;color:#64748b;">IP 地址</td><td style="padding:8px 12px;color:#0f172a;">' . self::e($ip !== '' ? $ip : '未知') . '</td></tr>'
+                . '<tr><td style="padding:8px 12px;color:#64748b;">时间</td><td style="padding:8px 12px;color:#0f172a;">' . self::e(date('Y-m-d H:i:s')) . '</td></tr>'
+                . '</table>';
+
+            $html = self::wrapEmailLayout($siteTitle, $title, $body, '查看用户管理', Common::url('extending.php?panel=WiAdmin%2Fpanels%2Fusers.php', $adminUrl));
+            $res = self::sendSmtpMail($adminEmail, $subject, $html);
+            if ($res['ok']) {
+                Db::log('notify.user_' . $event, 'user:' . $uName, '管理员邮件提醒已发送 -> ' . $adminEmail, 0, 'system');
+            }
+        } catch (\Throwable $e) {
+            error_log('[WiAdmin] NotifyService::onUserEvent: ' . $e->getMessage());
+        }
+    }
+
+    /**
      * 发送 Webhook 通知（支持 wecom / feishu / bark / dingtalk / serverchan / generic）
      */
     public static function sendWebhook(string $title, string $body, string $url = ''): array
@@ -575,6 +658,30 @@ class NotifyService
         string $ctaText,
         string $ctaUrl
     ): string {
+        $useTemplate = true;
+        $footerNote = '此邮件由系统自动发送，请勿直接回复。';
+        try {
+            $opts = Db::themeOptions();
+            if (array_key_exists('mail_use_template', $opts)) {
+                $useTemplate = !empty($opts['mail_use_template']);
+            }
+            $customNote = trim((string) ($opts['mail_footer_note'] ?? ''));
+            if ($customNote !== '') {
+                $footerNote = $customNote;
+            }
+        } catch (\Throwable $e) {
+        }
+
+        if (!$useTemplate) {
+            return '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"></head>'
+                . '<body style="font-family:sans-serif;font-size:14px;line-height:1.6;color:#111;">'
+                . '<h3 style="margin:0 0 12px;">' . self::e($heading) . '</h3>'
+                . $bodyHtml
+                . ($ctaText !== '' && $ctaUrl !== '' ? '<p><a href="' . self::e($ctaUrl) . '">' . self::e($ctaText) . '</a></p>' : '')
+                . '<p style="font-size:12px;color:#666;">' . self::e($footerNote) . '</p>'
+                . '</body></html>';
+        }
+
         return '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"></head>'
             . '<body style="margin:0;padding:24px 16px;background:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,\'PingFang SC\',sans-serif;color:#0f172a;font-size:14px;line-height:1.6;">'
             . '<div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:8px;overflow:hidden;">'
@@ -583,9 +690,9 @@ class NotifyService
             . '<div style="font-size:16px;font-weight:600;color:#0f172a;margin-top:2px;">' . self::e($heading) . '</div>'
             . '</div>'
             . '<div style="padding:20px 22px;">' . $bodyHtml
-            . ($ctaUrl !== '' ? '<div style="margin-top:18px;"><a href="' . self::e($ctaUrl) . '" style="display:inline-block;padding:9px 18px;background:#4f46e5;color:#ffffff;text-decoration:none;border-radius:6px;font-size:13px;font-weight:500;">' . self::e($ctaText) . '</a></div>' : '')
+            . ($ctaText !== '' && $ctaUrl !== '' ? '<div style="margin-top:18px;"><a href="' . self::e($ctaUrl) . '" style="display:inline-block;padding:9px 18px;background:#2163e8;color:#ffffff;text-decoration:none;border-radius:6px;font-size:13px;font-weight:500;">' . self::e($ctaText) . '</a></div>' : '')
             . '</div>'
-            . '<div style="padding:12px 22px;background:#f8fafc;border-top:1px solid #e2e8f0;font-size:12px;color:#94a3b8;">此邮件由系统自动发送，请勿直接回复。</div>'
+            . '<div style="padding:12px 22px;background:#f8fafc;border-top:1px solid #e2e8f0;font-size:12px;color:#94a3b8;">' . self::e($footerNote) . '</div>'
             . '</div></body></html>';
     }
 

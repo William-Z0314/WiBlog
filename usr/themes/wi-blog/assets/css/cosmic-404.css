@@ -204,7 +204,9 @@ body.cosmic-404-body {
   width: 24px;
   height: 24px;
   border-radius: 50%;
-  object-fit: cover;
+  background: rgba(255, 255, 255, 0.92);
+  padding: 1px;
+  object-fit: contain;
 }
 
 .cosmic-star-counter {

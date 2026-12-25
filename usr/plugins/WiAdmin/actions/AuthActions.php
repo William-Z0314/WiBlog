@@ -67,8 +67,21 @@ class AuthActions
         $remember = (string) $request->get('remember', '1') === '1';
         $ip = (string) $request->getIp();
 
+        $themeOpts = Db::themeOptions();
+        if (array_key_exists('enable_user_login', $themeOpts) && empty($themeOpts['enable_user_login'])) {
+            $action->json(['ok' => false, 'message' => '当前站点暂未开放前台登录。'], 403);
+        }
+
         if ($name === '' || $password === '') {
             $action->json(['ok' => false, 'message' => '请输入用户名（或邮箱）与密码。'], 400);
+        }
+
+        if (!empty($themeOpts['enable_img_captcha'])) {
+            require_once dirname(__DIR__) . '/services/CaptchaService.php';
+            $capCode = trim((string) $request->get('captcha_code', ''));
+            if (!\TypechoPlugin\WiAdmin\Services\CaptchaService::verifyImage($capCode, 'login', true)) {
+                $action->json(['ok' => false, 'message' => '图形验证码错误或已过期，请刷新重试。'], 400);
+            }
         }
 
         // 1. 校验 IP / 用户名防爆破锁定
@@ -118,6 +131,13 @@ class AuthActions
         }
 
         Db::recordLoginSuccess($uid, (string) $user->name, $ip);
+        require_once dirname(__DIR__) . '/services/NotifyService.php';
+        \TypechoPlugin\WiAdmin\Services\NotifyService::onUserEvent('login', [
+            'uid'        => $uid,
+            'name'       => (string) $user->name,
+            'screenName' => (string) $user->screenName,
+            'mail'       => (string) $user->mail,
+        ], $ip);
 
         $action->json([
             'ok'       => true,
@@ -151,7 +171,12 @@ class AuthActions
             ]);
         }
 
-        if (empty($options->allowRegister) || (string) Db::setting('auth_modal_register_enabled', '1') !== '1') {
+        $themeOpts = Db::themeOptions();
+        if (
+            empty($options->allowRegister)
+            || (string) Db::setting('auth_modal_register_enabled', '1') !== '1'
+            || (array_key_exists('enable_user_register', $themeOpts) && empty($themeOpts['enable_user_register']))
+        ) {
             $action->json(['ok' => false, 'message' => '当前站点暂未开放用户注册。'], 403);
         }
 
@@ -171,10 +196,26 @@ class AuthActions
             $action->json(['ok' => false, 'message' => $turnstileError], 403);
         }
 
+        if (!empty($themeOpts['enable_img_captcha'])) {
+            require_once dirname(__DIR__) . '/services/CaptchaService.php';
+            $capCode = trim((string) $request->get('captcha_code', ''));
+            if (!\TypechoPlugin\WiAdmin\Services\CaptchaService::verifyImage($capCode, 'register', true)) {
+                $action->json(['ok' => false, 'message' => '图形验证码错误或已过期，请刷新重试。'], 400);
+            }
+        }
+
         $name = trim((string) $request->get('name', ''));
         $mail = trim((string) $request->get('mail', ''));
         $password = (string) $request->get('password', '');
         $confirm = (string) $request->get('confirm', '');
+
+        if (!empty($themeOpts['enable_mail_captcha'])) {
+            require_once dirname(__DIR__) . '/services/CaptchaService.php';
+            $mailCode = trim((string) $request->get('mail_captcha_code', (string) $request->get('mail_captcha', '')));
+            if (!\TypechoPlugin\WiAdmin\Services\CaptchaService::verifyMailCode($mail, $mailCode, true)) {
+                $action->json(['ok' => false, 'message' => '邮箱验证码错误或已过期，请重新获取。'], 400);
+            }
+        }
 
         $nameLen = mb_strlen($name, 'UTF-8');
         if ($name === '' || $nameLen < 2 || $nameLen > 32) {
@@ -227,6 +268,13 @@ class AuthActions
         if ($newUid > 0) {
             Db::recordLoginSuccess($newUid, $name, $ip);
             Db::log('user.register', 'user:' . $newUid, $name, $newUid, $name);
+            require_once dirname(__DIR__) . '/services/NotifyService.php';
+            \TypechoPlugin\WiAdmin\Services\NotifyService::onUserEvent('register', [
+                'uid'        => $newUid,
+                'name'       => $name,
+                'screenName' => $name,
+                'mail'       => $mail,
+            ], $ip);
         }
 
         $action->json([

@@ -1867,6 +1867,8 @@
   margin-top: 28px;
   padding-top: 24px;
   border-top: 1px solid var(--border-subtle);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 340px;
 }
 
 .post-section-head {
@@ -2141,6 +2143,10 @@
 .comment-avatar-img {
   object-fit: cover;
   border: 1px solid var(--border);
+}
+
+html[data-theme="dark"] .comment-avatar-img {
+  background: rgba(255, 255, 255, 0.92);
 }
 
 .comment-avatar-monogram {
@@ -3538,6 +3544,10 @@
   object-fit: cover;
   border: 1px solid var(--border);
   flex-shrink: 0;
+}
+
+html[data-theme="dark"] .post-bottom-author-avatar {
+  background: rgba(255, 255, 255, 0.92);
 }
 
 .post-bottom-author-body {

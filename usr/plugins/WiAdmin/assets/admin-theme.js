@@ -10,7 +10,7 @@
     var siteTitle = cfg.siteTitle || 'WiBlog';
     var adminUrl = cfg.adminUrl || '/admin/';
     var siteUrl = cfg.siteUrl || '/';
-    var logoUrl = cfg.logoUrl || '/usr/themes/wi-blog/assets/img/logo.svg';
+    var logoUrl = cfg.logoUrl || '/usr/themes/wi-blog/assets/img/logo.webp';
     var isAdmin = !!cfg.isAdmin;
 
     // 1. 立即清洗页面标题中的 Powered by Typecho
@@ -187,8 +187,171 @@
             a.setAttribute('href', siteUrl);
         });
 
-        // 8. 全后台统一系统级自定义下拉框（替换浏览器原生 <select> 弹窗）
+        // 8. 基本设置页「网站 ICON」上传与实时预览增强
+        initSiteIconField();
+
+        // 9. 全后台统一系统级自定义下拉框（替换浏览器原生 <select> 弹窗）
         initWiSelects();
+    }
+
+    function initSiteIconField() {
+        var input = document.querySelector('input[name="siteIcon"]');
+        if (!input || input.dataset.wiIconEnhanced === '1') return;
+        input.dataset.wiIconEnhanced = '1';
+
+        var uploadUrl = cfg.siteIconUploadUrl || '';
+        var defaultLogo = cfg.defaultLogoUrl || logoUrl;
+
+        var widget = document.createElement('div');
+        widget.className = 'wi-site-icon-widget';
+
+        var previewWrap = document.createElement('div');
+        previewWrap.className = 'wi-site-icon-preview';
+        var previewImg = document.createElement('img');
+        previewImg.width = 40;
+        previewImg.height = 40;
+        previewImg.alt = '网站 ICON 预览';
+        previewImg.decoding = 'async';
+        previewImg.addEventListener('error', function () {
+            if (previewImg.dataset.fallbackApplied !== '1') {
+                previewImg.dataset.fallbackApplied = '1';
+                previewImg.src = defaultLogo;
+            }
+        });
+        previewWrap.appendChild(previewImg);
+
+        var controls = document.createElement('div');
+        controls.className = 'wi-site-icon-controls';
+
+        var parent = input.parentNode;
+        if (!parent) return;
+        parent.insertBefore(widget, input);
+        widget.appendChild(previewWrap);
+        widget.appendChild(controls);
+        controls.appendChild(input);
+
+        var actionsRow = document.createElement('div');
+        actionsRow.className = 'wi-site-icon-actions';
+
+        var fileInput = document.createElement('input');
+        fileInput.type = 'file';
+        fileInput.accept = 'image/png,image/jpeg,image/webp,image/gif';
+        fileInput.className = 'wi-site-icon-file';
+        fileInput.hidden = true;
+
+        var uploadBtn = document.createElement('button');
+        uploadBtn.type = 'button';
+        uploadBtn.className = 'btn btn-s';
+        uploadBtn.textContent = '上传图标 (自动转 WebP)';
+
+        var resetBtn = document.createElement('button');
+        resetBtn.type = 'button';
+        resetBtn.className = 'btn btn-s wi-site-icon-reset';
+        resetBtn.textContent = '恢复默认';
+
+        var statusEl = document.createElement('span');
+        statusEl.className = 'wi-site-icon-status';
+        statusEl.setAttribute('aria-live', 'polite');
+
+        if (uploadUrl) {
+            actionsRow.appendChild(uploadBtn);
+            actionsRow.appendChild(fileInput);
+        }
+        actionsRow.appendChild(resetBtn);
+        actionsRow.appendChild(statusEl);
+        controls.appendChild(actionsRow);
+
+        function isSafePreviewUrl(val) {
+            if (!val) return false;
+            if (/^(?:javascript|vbscript|data):/i.test(val)) return false;
+            return /^https?:\/\//i.test(val) || (val.charAt(0) === '/' && val.charAt(1) !== '/');
+        }
+
+        function updatePreview() {
+            var val = (input.value || '').trim();
+            previewImg.dataset.fallbackApplied = '0';
+            if (isSafePreviewUrl(val)) {
+                previewImg.src = val;
+                resetBtn.disabled = false;
+            } else {
+                previewImg.src = defaultLogo;
+                resetBtn.disabled = (val === '');
+            }
+        }
+
+        function setStatus(text, tone) {
+            statusEl.textContent = text || '';
+            statusEl.className = 'wi-site-icon-status' + (tone ? (' is-' + tone) : '');
+        }
+
+        input.addEventListener('input', function () {
+            updatePreview();
+            if (statusEl.textContent) setStatus('', '');
+        });
+
+        resetBtn.addEventListener('click', function () {
+            input.value = '';
+            updatePreview();
+            setStatus('已恢复默认图标，点击下方「保存设置」生效', 'muted');
+        });
+
+        uploadBtn.addEventListener('click', function () {
+            if (!uploadUrl || uploadBtn.disabled) return;
+            fileInput.value = '';
+            fileInput.click();
+        });
+
+        fileInput.addEventListener('change', function () {
+            var file = fileInput.files && fileInput.files[0];
+            if (!file) return;
+            if (file.size > 10 * 1024 * 1024) {
+                setStatus('图片大小不能超过 10MB', 'error');
+                return;
+            }
+
+            var fd = new FormData();
+            fd.append('file', file, file.name || 'site-icon.png');
+
+            uploadBtn.disabled = true;
+            var origLabel = uploadBtn.textContent;
+            uploadBtn.textContent = '上传压缩中…';
+            setStatus('正在上传并压缩为 WebP…', 'muted');
+
+            fetch(uploadUrl, {
+                method: 'POST',
+                body: fd,
+                credentials: 'same-origin',
+                headers: {
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'Accept': 'application/json'
+                }
+            })
+                .then(function (res) {
+                    return res.json().catch(function () {
+                        return { ok: false, message: '服务器返回异常（HTTP ' + res.status + '）' };
+                    });
+                })
+                .then(function (data) {
+                    if (data && data.ok && data.url) {
+                        input.value = data.url;
+                        updatePreview();
+                        var kb = data.size ? (data.size / 1024).toFixed(1) : '0.0';
+                        setStatus('已压缩为 WebP · ' + kb + ' KB，点击下方「保存设置」生效', 'success');
+                    } else {
+                        setStatus((data && data.message) || '上传失败，请重试', 'error');
+                    }
+                })
+                .catch(function () {
+                    setStatus('网络请求失败，请稍后重试', 'error');
+                })
+                .finally(function () {
+                    uploadBtn.disabled = false;
+                    uploadBtn.textContent = origLabel;
+                    fileInput.value = '';
+                });
+        });
+
+        updatePreview();
     }
 
     /* ------------------------------------------------------------------

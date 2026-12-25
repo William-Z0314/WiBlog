@@ -2,15 +2,30 @@
 /**
  * WiBlog 文章详情页模板
  *
+ * 完整支持 4 种布局风格（standard / centered / resource_top / hero）、
+ * 新版 Tab 布局（详情介绍 / 常见问题 / 评论建议 / 相关推荐）、收藏/点赞/分享海报、
+ * 正文顶底广告位与 9 类文章侧边栏小工具动态编排。
+ *
  * @package WiBlog
  */
 if (!defined('__TYPECHO_ROOT_DIR__')) {
     exit;
 }
 
+if (!function_exists('wi_theme_options') && file_exists(__DIR__ . '/inc/theme-options.php')) {
+    require_once __DIR__ . '/inc/theme-options.php';
+}
+if (!function_exists('wi_render_sidebar_widgets') && file_exists(__DIR__ . '/inc/sidebar-widgets.php')) {
+    require_once __DIR__ . '/inc/sidebar-widgets.php';
+}
+if (!function_exists('wi_shortcodes_render') && file_exists(__DIR__ . '/inc/shortcodes.php')) {
+    require_once __DIR__ . '/inc/shortcodes.php';
+}
+
 $this->need('header.php');
 
 wi_prefetch_post_fields([(int) $this->cid]);
+wi_prefetch_post_categories([(int) $this->cid]);
 
 // 读取文章页显示配置（兼容 WiAdmin 禁用或旧版本，永不 fatal）
 $displayDefaults = [
@@ -22,6 +37,7 @@ $displayDefaults = [
     'top_show_date'      => true,
     'top_show_views'     => true,
     'top_show_likes'     => false,
+    'top_show_favs'      => false,
     'top_show_reading'   => true,
     'top_show_comments'  => true,
     'show_top_media'     => true,
@@ -30,10 +46,13 @@ $displayDefaults = [
     'show_bottom_tags'   => true,
     'show_bottom_author' => false,
     'btn_like'           => true,
+    'btn_fav'            => true,
     'btn_copy'           => true,
     'btn_share'          => true,
+    'btn_poster'         => true,
     'show_prev_next'     => true,
     'related_count'      => 4,
+    'post_faq_items'     => [],
 ];
 
 $displayRaw = [];
@@ -75,10 +94,28 @@ $cfgBool = static function ($key, $default) use ($displayCfg) {
 };
 
 $postStyle = trim((string) ($displayCfg['post_style'] ?? 'standard'));
-if (!in_array($postStyle, ['standard', 'centered', 'resource_top'], true)) {
+if (!in_array($postStyle, ['standard', 'centered', 'resource_top', 'hero'], true)) {
     $postStyle = 'standard';
 }
 $postTabLayout = $cfgBool('post_tab_layout', false);
+
+// 读取全站评论总开关（enable_site_comments）
+$enableSiteComments = true;
+if (function_exists('wi_theme_opt')) {
+    $enableSiteComments = (bool) wi_theme_opt('enable_site_comments', true);
+} else {
+    $adminClsOpt = wi_admin_class();
+    if ($adminClsOpt && method_exists($adminClsOpt, 'themeOptions')) {
+        try {
+            $themeOptsTmp = $adminClsOpt::themeOptions();
+            if (is_array($themeOptsTmp) && array_key_exists('enable_site_comments', $themeOptsTmp)) {
+                $enableSiteComments = (bool) $themeOptsTmp['enable_site_comments'];
+            }
+        } catch (\Throwable $e) {
+            $enableSiteComments = true;
+        }
+    }
+}
 
 $rawVideoLogo = trim((string) ($displayCfg['video_logo'] ?? ''));
 $videoLogo = '';
@@ -95,15 +132,18 @@ $topShowCat       = $cfgBool('top_show_cat', true);
 $topShowDate      = $cfgBool('top_show_date', true);
 $topShowViews     = $cfgBool('top_show_views', true);
 $topShowLikes     = $cfgBool('top_show_likes', false);
+$topShowFavs      = $cfgBool('top_show_favs', false);
 $topShowReading   = $cfgBool('top_show_reading', true);
-$topShowComments  = $cfgBool('top_show_comments', true);
+$topShowComments  = $cfgBool('top_show_comments', true) && $enableSiteComments;
 $showTopMedia     = $cfgBool('show_top_media', true);
 $showSidebarToc   = $cfgBool('show_sidebar_toc', true);
 $showBottomTags   = $cfgBool('show_bottom_tags', true);
 $showBottomAuthor = $cfgBool('show_bottom_author', false);
 $btnLike          = $cfgBool('btn_like', true);
+$btnFav           = $cfgBool('btn_fav', true);
 $btnCopy          = $cfgBool('btn_copy', true);
 $btnShare         = $cfgBool('btn_share', true);
+$btnPoster        = $cfgBool('btn_poster', true);
 $showPrevNext     = $cfgBool('show_prev_next', true);
 
 $relatedCount = isset($displayCfg['related_count']) ? intval($displayCfg['related_count']) : 4;
@@ -113,45 +153,114 @@ if ($relatedCount < 0) {
     $relatedCount = 12;
 }
 
-$postCategories = is_array($this->categories) ? $this->categories : [];
+// 常见问题列表（仅在新版 Tab 布局且非空时显示「常见问题」Tab）
+$postFaqItems = [];
+if (!empty($displayCfg['post_faq_items']) && is_array($displayCfg['post_faq_items'])) {
+    foreach ($displayCfg['post_faq_items'] as $faqRow) {
+        if (!is_array($faqRow)) {
+            continue;
+        }
+        $fTitle = trim((string) ($faqRow['title'] ?? ''));
+        $fDesc = trim((string) ($faqRow['desc'] ?? ''));
+        if ($fTitle === '' && $fDesc === '') {
+            continue;
+        }
+        $postFaqItems[] = [
+            'title' => $fTitle,
+            'desc'  => $fDesc,
+        ];
+        if (count($postFaqItems) >= 20) {
+            break;
+        }
+    }
+}
+$hasFaqTab = ($postTabLayout && !empty($postFaqItems));
+
+$postCategories = wi_post_categories($this);
 $primaryCategory = wi_primary_category($postCategories);
 
 $rawCover = trim((string) wi_post_field($this, 'thumb', ''));
-$rawContent = (string) $this->content;
+$rawText = wi_raw_post_text($this);
 $showCover = $rawCover !== ''
     && !wi_is_default_thumb($rawCover)
-    && strpos($rawContent, $rawCover) === false;
+    && strpos($rawText, $rawCover) === false;
 
 $heroThumb = wi_thumbnail($this);
 $heroIsDefaultThumb = wi_is_default_thumb($heroThumb);
 
-$sideCategories = ($postStyle !== 'centered') ? wi_top_categories(10) : [];
 $authorName = trim((string) $this->author->screenName);
 if ($authorName === '') {
     $authorName = 'Admin';
 }
-$authorAvatar = wi_theme_image('assets/img/logo.svg');
+$customSiteIcon = function_exists('wi_custom_site_icon') ? wi_custom_site_icon() : '';
+$authorAvatar = $customSiteIcon !== '' ? $customSiteIcon : (wi_theme_image('assets/img/logo.png') . '?v=' . wi_asset_ver('assets/img/logo.webp'));
 $postViews = intval(wi_views($this));
 $postLikes = intval(wi_likes($this));
-$readingMins = intval(wi_reading_time($rawContent));
-$totalPosts = intval(wi_post_count());
-$totalComments = intval(wi_comment_count());
-$totalViews = intval(wi_total_views());
+
+// 读取文章收藏数与当前用户收藏态（多级兜底，零 Fatal Error）
+$postFavs = 0;
+if (function_exists('wi_post_favs')) {
+    $postFavs = max(0, intval(wi_post_favs($this)));
+} elseif (function_exists('wi_favs')) {
+    $postFavs = max(0, intval(wi_favs($this)));
+} else {
+    $postFavs = max(0, intval(wi_post_field($this, 'favs', '0')));
+}
+
+$userHasFaved = false;
+if (function_exists('wi_user_has_faved')) {
+    try {
+        $userHasFaved = (bool) wi_user_has_faved((int) $this->cid);
+    } catch (\Throwable $e) {
+        $userHasFaved = false;
+    }
+} elseif (class_exists('\TypechoPlugin\WiAdmin\Services\FavService')) {
+    try {
+        $currUser = \Widget\User::alloc();
+        if ($currUser->hasLogin()) {
+            if (method_exists('\TypechoPlugin\WiAdmin\Services\FavService', 'isFavorited')) {
+                $userHasFaved = (bool) \TypechoPlugin\WiAdmin\Services\FavService::isFavorited((int) $this->cid, (int) $currUser->uid);
+            } elseif (method_exists('\TypechoPlugin\WiAdmin\Services\FavService', 'hasFaved')) {
+                $userHasFaved = (bool) \TypechoPlugin\WiAdmin\Services\FavService::hasFaved((int) $this->cid, (int) $currUser->uid);
+            }
+        }
+    } catch (\Throwable $e) {
+        $userHasFaved = false;
+    }
+}
+
+$readingMins = intval(wi_reading_time($this));
+$totalPosts = 0;
+$totalComments = 0;
+$totalViews = 0;
+if ($showBottomAuthor) {
+    $totalPosts = intval(wi_post_count());
+    $totalComments = intval(wi_comment_count());
+    $totalViews = intval(wi_total_views());
+}
 
 $createdTs = intval($this->created);
 $modifiedTs = intval($this->modified);
 $showUpdated = ($modifiedTs > $createdTs + 86400);
 
 $outdatedDays = 180;
-$adminClass = wi_admin_class();
-if ($adminClass && method_exists($adminClass, 'setting')) {
-    try {
-        $cfgDays = intval($adminClass::setting('outdated_days', 180));
-        if ($cfgDays > 0) {
-            $outdatedDays = $cfgDays;
+$postFrontBundle = function_exists('wi_front_bundle') ? wi_front_bundle() : null;
+if (is_array($postFrontBundle) && isset($postFrontBundle['settings']['outdated_days'])) {
+    $cfgDays = intval($postFrontBundle['settings']['outdated_days']);
+    if ($cfgDays > 0) {
+        $outdatedDays = $cfgDays;
+    }
+} else {
+    $adminClass = wi_admin_class();
+    if ($adminClass && method_exists($adminClass, 'setting')) {
+        try {
+            $cfgDays = intval($adminClass::setting('outdated_days', 180));
+            if ($cfgDays > 0) {
+                $outdatedDays = $cfgDays;
+            }
+        } catch (\Throwable $e) {
+            $outdatedDays = 180;
         }
-    } catch (\Throwable $e) {
-        $outdatedDays = 180;
     }
 }
 
@@ -292,10 +401,10 @@ if ($copyrightRaw !== '') {
     ]);
 }
 
-$hasEndActions = ($btnLike || $btnCopy || $btnShare);
+$hasEndActions = ($btnLike || $btnFav || $btnCopy || $btnShare || $btnPoster);
 $showPostEnd = ($copyrightHtml !== '' || $hasEndActions);
 
-// 预先加载相关文章与侧栏最新文章并批量预取字段与分类（减少 N+1 查询）
+// 预先加载相关文章并批量预取字段与分类（减少 N+1 查询）
 $related = null;
 $relatedCids = [];
 if ($relatedCount > 0) {
@@ -305,10 +414,6 @@ if ($relatedCount > 0) {
 $hasRelated = ($related !== null && count($relatedCids) > 0 && $related->have());
 $relatedActualCount = count($relatedCids);
 
-$recentPostsList = ($postStyle !== 'centered' && function_exists('wi_recent_posts_cached'))
-    ? wi_recent_posts_cached(5)
-    : [];
-
 if (!empty($relatedCids)) {
     wi_prefetch_post_fields($relatedCids);
 }
@@ -316,29 +421,82 @@ if ($hasRelated) {
     wi_prefetch_post_categories($related);
 }
 
-// 预渲染正文并提取可见 H2/H3 标题用于侧栏 TOC SSR，彻底消除桌面端 TOC 显隐 CLS
-$skipFirstContentImgLazy = !$showCover && ($postStyle !== 'resource_top' || $heroIsDefaultThumb);
-$renderedPostHtml = wi_render_content($this, false, $skipFirstContentImgLazy);
+// 预渲染正文并提取可见 H2/H3 标题用于侧栏 TOC SSR（不含 [ri-reply-hide] 时命中 1800s 片段缓存，省掉 Markdown::convert + 短代码 + TOC 正则）
+$skipFirstContentImgLazy = !$showCover && ($postStyle !== 'resource_top' || $heroIsDefaultThumb) && ($postStyle !== 'hero' || $heroIsDefaultThumb);
+$postLoggedIn = false;
+try {
+    $postLoggedIn = (bool) \Widget\User::alloc()->hasLogin();
+} catch (\Throwable $e) {
+    $postLoggedIn = false;
+}
+
+$canCachePostHtml = ($rawText !== '' && stripos($rawText, '[ri-reply-hide') === false && intval($this->cid) > 0);
+$postHtmlCacheKey = $canCachePostHtml
+    ? ('post_html_' . intval($this->cid) . '_' . intval($modifiedTs > 0 ? $modifiedTs : $createdTs) . '_' . ($postLoggedIn ? 1 : 0))
+    : '';
+
+$renderedPostHtml = '';
 $ssrTocItems = [];
-if ($showSidebarToc && $postStyle !== 'centered' && $renderedPostHtml !== '' && stripos($renderedPostHtml, '<h') !== false) {
-    $tocScanHtml = preg_replace('/<div\b[^>]*class="[^"]*\bwi-hide-box\b[^"]*\bis-locked\b[^"]*"[^>]*>.*?<\/div>\s*<\/div>/is', '', $renderedPostHtml);
-    if (preg_match_all('/<(h[23])\b[^>]*>(.*?)<\/\1>/is', (string) $tocScanHtml, $tocMatches, PREG_SET_ORDER)) {
-        $tocSeq = 0;
-        foreach ($tocMatches as $tm) {
-            $label = trim(html_entity_decode(strip_tags($tm[2]), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
-            if ($label === '') {
-                continue;
-            }
-            $tocSeq++;
-            $ssrTocItems[] = [
-                'tag'   => strtolower($tm[1]),
-                'id'    => 'heading-' . $tocSeq,
-                'label' => $label,
-            ];
+$postHtmlCacheHit = false;
+
+if ($postHtmlCacheKey !== '' && function_exists('wi_cache_get')) {
+    $cachedPostFrag = wi_cache_get($postHtmlCacheKey);
+    if (is_array($cachedPostFrag)
+        && isset($cachedPostFrag['html'], $cachedPostFrag['toc'], $cachedPostFrag['skip_first'])
+        && intval($cachedPostFrag['skip_first']) === ($skipFirstContentImgLazy ? 1 : 0)
+        && is_string($cachedPostFrag['html'])
+        && is_array($cachedPostFrag['toc'])) {
+        $renderedPostHtml = $cachedPostFrag['html'];
+        if ($showSidebarToc && $postStyle !== 'centered') {
+            $ssrTocItems = $cachedPostFrag['toc'];
         }
+        if (!empty($cachedPostFrag['icons']) && is_array($cachedPostFrag['icons']) && function_exists('wi_icon_used')) {
+            foreach ($cachedPostFrag['icons'] as $icName) {
+                wi_icon_used((string) $icName);
+            }
+        }
+        $postHtmlCacheHit = true;
     }
 }
-$hasSsrToc = count($ssrTocItems) >= 2;
+
+if (!$postHtmlCacheHit) {
+    $renderedPostHtml = wi_render_content($this, false, $skipFirstContentImgLazy);
+    $allTocItems = [];
+    if ($renderedPostHtml !== '' && stripos($renderedPostHtml, '<h') !== false) {
+        $tocScanHtml = preg_replace('/<div\b[^>]*class="[^"]*\bwi-hide-box\b[^"]*\bis-locked\b[^"]*"[^>]*>.*?<\/div>\s*<\/div>/is', '', $renderedPostHtml);
+        if (preg_match_all('/<(h[23])\b[^>]*>(.*?)<\/\1>/is', (string) $tocScanHtml, $tocMatches, PREG_SET_ORDER)) {
+            $tocSeq = 0;
+            foreach ($tocMatches as $tm) {
+                $label = trim(html_entity_decode(strip_tags($tm[2]), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+                if ($label === '') {
+                    continue;
+                }
+                $tocSeq++;
+                $allTocItems[] = [
+                    'tag'   => strtolower($tm[1]),
+                    'id'    => 'heading-' . $tocSeq,
+                    'label' => $label,
+                ];
+            }
+        }
+    }
+    if ($showSidebarToc && $postStyle !== 'centered') {
+        $ssrTocItems = $allTocItems;
+    }
+    if ($postHtmlCacheKey !== '' && $renderedPostHtml !== '' && function_exists('wi_cache_set')) {
+        $fragIcons = [];
+        if (strpos($renderedPostHtml, '#wi-ic-') !== false
+            && preg_match_all('/#wi-ic-([a-z0-9-]+)/', $renderedPostHtml, $icMatches)) {
+            $fragIcons = array_values(array_unique($icMatches[1]));
+        }
+        wi_cache_set($postHtmlCacheKey, [
+            'html'       => $renderedPostHtml,
+            'toc'        => $allTocItems,
+            'icons'      => $fragIcons,
+            'skip_first' => $skipFirstContentImgLazy ? 1 : 0,
+        ], 1800);
+    }
+}
 
 $renderCatsBar = static function () use ($topShowCat, $primaryCategory, $postCategories) {
     if (!$topShowCat || !$primaryCategory) {
@@ -377,6 +535,8 @@ $renderPostMeta = function () use (
     $postViews,
     $topShowLikes,
     $postLikes,
+    $topShowFavs,
+    $postFavs,
     $topShowReading,
     $readingMins,
     $topShowComments
@@ -384,7 +544,7 @@ $renderPostMeta = function () use (
     ?>
     <div class="post-meta">
         <span class="post-meta-author">
-            <img class="post-meta-avatar" src="<?php echo wi_esc($authorAvatar); ?>" alt="<?php echo wi_esc($authorName); ?>" width="22" height="22">
+            <img class="post-meta-avatar" src="<?php echo wi_esc($authorAvatar); ?>" alt="<?php echo wi_esc($authorName); ?>" width="22" height="22" decoding="async">
             <a href="<?php echo wi_esc($this->author->permalink); ?>"><?php echo wi_esc($authorName); ?></a>
         </span>
         <?php if ($topShowDate): ?>
@@ -411,6 +571,12 @@ $renderPostMeta = function () use (
                 <span><span data-top-like-count="<?php echo (int) $this->cid; ?>"><?php echo number_format($postLikes); ?></span> 点赞</span>
             </span>
         <?php endif; ?>
+        <?php if ($topShowFavs): ?>
+            <span class="post-meta-item post-meta-favs">
+                <?php echo wi_icon('bookmark'); ?>
+                <span><span data-top-fav-count="<?php echo (int) $this->cid; ?>"><?php echo number_format($postFavs); ?></span> 收藏</span>
+            </span>
+        <?php endif; ?>
         <?php if ($topShowReading): ?>
             <span class="post-meta-item">
                 <?php echo wi_icon('clock'); ?>
@@ -432,14 +598,48 @@ if ($postStyle === 'centered') {
     $layoutClass .= ' is-style-centered';
 } elseif ($postStyle === 'resource_top') {
     $layoutClass .= ' is-style-resource-top';
+} elseif ($postStyle === 'hero') {
+    $layoutClass .= ' is-style-hero';
 }
 $breadcrumbWrapClass = 'container post-breadcrumb-wrap' . ($postStyle === 'centered' ? ' is-style-centered' : '');
-$mainClass = 'site-main inner-main post-main' . (!$showBreadcrumb ? ' no-breadcrumb' : '');
+$mainClass = 'site-main inner-main post-main'
+    . (!$showBreadcrumb ? ' no-breadcrumb' : '')
+    . ($postStyle === 'hero' ? ' has-post-hero' : '');
+
+$heroBgStyle = '';
+if ($postStyle === 'hero' && !$heroIsDefaultThumb) {
+    $safeHeroBg = function_exists('wi_safe_cover') ? wi_safe_cover($heroThumb) : $heroThumb;
+    if ($safeHeroBg !== '') {
+        $heroBgStyle = ' style="background-image:url(\'' . wi_esc($safeHeroBg) . '\')"';
+    }
+}
 ?>
 <div class="read-progress" id="readProgress" aria-hidden="true"></div>
 
 <main id="main" class="<?php echo wi_esc($mainClass); ?>">
-    <?php if ($showBreadcrumb): ?>
+    <?php if ($postStyle === 'hero'): ?>
+        <section class="post-hero-banner<?php echo $heroBgStyle === '' ? ' is-gradient-fallback' : ''; ?>"<?php echo $heroBgStyle; ?> aria-label="文章头图">
+            <div class="post-hero-overlay" aria-hidden="true"></div>
+            <div class="container post-hero-inner">
+                <?php if ($showBreadcrumb): ?>
+                    <nav class="breadcrumb is-on-hero" aria-label="当前位置">
+                        <a class="breadcrumb-home" href="<?php echo wi_esc(wi_home_url()); ?>"><?php echo wi_icon('home'); ?><span>首页</span></a>
+                        <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                        <?php if ($primaryCategory): ?>
+                            <a href="<?php echo wi_esc(wi_category_url($primaryCategory['slug'])); ?>"><?php echo wi_esc($primaryCategory['name']); ?></a>
+                            <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                        <?php endif; ?>
+                        <span class="current" aria-current="page"><?php $this->title(); ?></span>
+                    </nav>
+                <?php endif; ?>
+                <div class="post-hero-content">
+                    <?php $renderCatsBar(); ?>
+                    <h1 class="post-title"><?php $this->title(); ?></h1>
+                    <?php $renderPostMeta(); ?>
+                </div>
+            </div>
+        </section>
+    <?php elseif ($showBreadcrumb): ?>
         <div class="<?php echo wi_esc($breadcrumbWrapClass); ?>">
             <nav class="breadcrumb" aria-label="当前位置">
                 <a class="breadcrumb-home" href="<?php echo wi_esc(wi_home_url()); ?>"><?php echo wi_icon('home'); ?><span>首页</span></a>
@@ -481,7 +681,18 @@ $mainClass = 'site-main inner-main post-main' . (!$showBreadcrumb ? ' no-breadcr
                                 <span class="wi-like-count" data-like-count><?php echo $postLikes; ?></span>
                             </button>
                         <?php endif; ?>
-                        <?php if ($btnShare): ?>
+                        <?php if ($btnFav): ?>
+                            <button class="wi-fav-btn<?php echo $userHasFaved ? ' is-faved' : ''; ?>" type="button" data-fav-cid="<?php echo intval($this->cid); ?>" aria-pressed="<?php echo $userHasFaved ? 'true' : 'false'; ?>" aria-label="<?php echo $userHasFaved ? '取消收藏' : '收藏这篇文章'; ?>">
+                                <?php echo wi_icon('bookmark'); ?>
+                                <span class="wi-fav-label"><?php echo $userHasFaved ? '已收藏' : '收藏'; ?></span>
+                                <span class="wi-fav-count" data-fav-count><?php echo $postFavs; ?></span>
+                            </button>
+                        <?php endif; ?>
+                        <?php if ($btnPoster): ?>
+                            <button class="btn btn-ghost btn-sm wi-poster-btn" type="button" data-poster-cid="<?php echo intval($this->cid); ?>" data-poster-title="<?php echo wi_esc($this->title); ?>" data-poster-url="<?php echo wi_esc($this->permalink); ?>" aria-label="生成分享海报">
+                                <?php echo wi_icon('share'); ?><span>生成海报</span>
+                            </button>
+                        <?php elseif ($btnShare): ?>
                             <button class="btn btn-ghost btn-sm wi-share-btn" type="button" data-share-title="<?php echo wi_esc($this->title); ?>" data-share-url="<?php echo wi_esc($this->permalink); ?>" aria-label="分享这篇文章">
                                 <?php echo wi_icon('share'); ?><span>分享</span>
                             </button>
@@ -498,7 +709,7 @@ $mainClass = 'site-main inner-main post-main' . (!$showBreadcrumb ? ' no-breadcr
 
     <div class="<?php echo wi_esc($layoutClass); ?>">
         <article class="post-article<?php echo $postTabLayout ? ' has-tab-layout' : ''; ?>" data-view-cid="<?php echo (int) $this->cid; ?>"<?php echo $postTabLayout ? ' data-tab-layout="1"' : ''; ?>>
-            <?php if ($postStyle !== 'resource_top'): ?>
+            <?php if ($postStyle !== 'resource_top' && $postStyle !== 'hero'): ?>
                 <header class="post-header">
                     <?php $renderCatsBar(); ?>
                     <h1 class="post-title"><?php $this->title(); ?></h1>
@@ -563,13 +774,22 @@ $mainClass = 'site-main inner-main post-main' . (!$showBreadcrumb ? ' no-breadcr
                 <div class="post-tabs-bar" role="tablist" aria-label="文章内容导航">
                     <button type="button" class="post-tab-btn is-active" id="tabBtnContent" role="tab" aria-selected="true" aria-controls="tab-content" data-post-tab="content" tabindex="0">
                         <?php echo wi_icon('list'); ?>
-                        <span>正文内容</span>
+                        <span>详情介绍</span>
                     </button>
-                    <button type="button" class="post-tab-btn" id="tabBtnComments" role="tab" aria-selected="false" aria-controls="tab-comments" data-post-tab="comments" tabindex="-1">
-                        <?php echo wi_icon('comment'); ?>
-                        <span>评论讨论</span>
-                        <span class="post-tab-badge"><?php echo intval($this->commentsNum); ?></span>
-                    </button>
+                    <?php if ($hasFaqTab): ?>
+                        <button type="button" class="post-tab-btn" id="tabBtnFaq" role="tab" aria-selected="false" aria-controls="tab-faq" data-post-tab="faq" tabindex="-1">
+                            <?php echo wi_icon('info'); ?>
+                            <span>常见问题</span>
+                            <span class="post-tab-badge"><?php echo count($postFaqItems); ?></span>
+                        </button>
+                    <?php endif; ?>
+                    <?php if ($enableSiteComments): ?>
+                        <button type="button" class="post-tab-btn" id="tabBtnComments" role="tab" aria-selected="false" aria-controls="tab-comments" data-post-tab="comments" tabindex="-1">
+                            <?php echo wi_icon('comment'); ?>
+                            <span>评论建议</span>
+                            <span class="post-tab-badge"><?php echo intval($this->commentsNum); ?></span>
+                        </button>
+                    <?php endif; ?>
                     <?php if ($hasRelated): ?>
                         <button type="button" class="post-tab-btn" id="tabBtnRelated" role="tab" aria-selected="false" aria-controls="post-related" data-post-tab="related" tabindex="-1">
                             <?php echo wi_icon('grid'); ?>
@@ -648,15 +868,23 @@ $mainClass = 'site-main inner-main post-main' . (!$showBreadcrumb ? ' no-breadcr
                     </details>
                 <?php endif; ?>
 
-                <?php if ($showCover && $postStyle !== 'resource_top'): ?>
+                <?php if ($showCover && $postStyle !== 'resource_top' && $postStyle !== 'hero'): ?>
                     <figure class="post-cover">
                         <img src="<?php echo wi_esc($rawCover); ?>" alt="<?php echo wi_esc($this->title); ?>" width="1200" height="630" fetchpriority="high" decoding="async">
                     </figure>
                 <?php endif; ?>
 
+                <?php if (function_exists('wi_render_ad')): ?>
+                    <?php wi_render_ad('single_top'); ?>
+                <?php endif; ?>
+
                 <div class="post-content entry-content"<?php if ($videoLogo !== ''): ?> data-video-logo="<?php echo wi_esc($videoLogo); ?>"<?php endif; ?>>
                     <?php echo $renderedPostHtml; ?>
                 </div>
+
+                <?php if (function_exists('wi_render_ad')): ?>
+                    <?php wi_render_ad('single_bottom'); ?>
+                <?php endif; ?>
 
                 <?php if ($showBottomTags && !empty($this->tags)): ?>
                     <div class="post-tags" aria-label="文章标签">
@@ -686,6 +914,18 @@ $mainClass = 'site-main inner-main post-main' . (!$showBreadcrumb ? ' no-breadcr
                                         <span class="wi-like-count" data-like-count><?php echo $postLikes; ?></span>
                                     </button>
                                 <?php endif; ?>
+                                <?php if ($btnFav): ?>
+                                    <button class="wi-fav-btn<?php echo $userHasFaved ? ' is-faved' : ''; ?>" type="button" data-fav-cid="<?php echo intval($this->cid); ?>" aria-pressed="<?php echo $userHasFaved ? 'true' : 'false'; ?>" aria-label="<?php echo $userHasFaved ? '取消收藏' : '收藏这篇文章'; ?>">
+                                        <?php echo wi_icon('bookmark'); ?>
+                                        <span class="wi-fav-label"><?php echo $userHasFaved ? '已收藏' : '收藏'; ?></span>
+                                        <span class="wi-fav-count" data-fav-count><?php echo $postFavs; ?></span>
+                                    </button>
+                                <?php endif; ?>
+                                <?php if ($btnPoster): ?>
+                                    <button class="btn btn-ghost btn-sm wi-poster-btn" type="button" data-poster-cid="<?php echo intval($this->cid); ?>" data-poster-title="<?php echo wi_esc($this->title); ?>" data-poster-url="<?php echo wi_esc($this->permalink); ?>" aria-label="生成分享海报">
+                                        <?php echo wi_icon('sparkles'); ?><span>分享海报</span>
+                                    </button>
+                                <?php endif; ?>
                                 <?php if ($btnCopy): ?>
                                     <button class="btn btn-ghost btn-sm copy-link" type="button" data-url="<?php echo wi_esc($this->permalink); ?>" aria-label="复制当前文章链接">
                                         <?php echo wi_icon('link'); ?><span>复制链接</span>
@@ -703,7 +943,7 @@ $mainClass = 'site-main inner-main post-main' . (!$showBreadcrumb ? ' no-breadcr
 
                 <?php if ($showBottomAuthor): ?>
                     <section class="post-bottom-author" aria-label="本文作者信息">
-                        <img class="post-bottom-author-avatar" src="<?php echo wi_esc($authorAvatar); ?>" alt="<?php echo wi_esc($authorName); ?>" width="56" height="56" loading="lazy">
+                        <img class="post-bottom-author-avatar" src="<?php echo wi_esc($authorAvatar); ?>" alt="<?php echo wi_esc($authorName); ?>" width="56" height="56" loading="lazy" decoding="async">
                         <div class="post-bottom-author-body">
                             <div class="post-bottom-author-head">
                                 <strong class="post-bottom-author-name"><?php echo wi_esc($authorName); ?></strong>
@@ -767,8 +1007,31 @@ $mainClass = 'site-main inner-main post-main' . (!$showBreadcrumb ? ' no-breadcr
                 <?php endif; ?>
             </div>
 
+            <?php if ($hasFaqTab): ?>
+                <section class="post-faq-panel post-tab-panel" id="tab-faq" role="tabpanel" aria-labelledby="tabBtnFaq" data-tab-panel="faq" hidden>
+                    <div class="post-section-head">
+                        <h2 class="post-section-title"><?php echo wi_icon('info'); ?><span>常见问题</span></h2>
+                    </div>
+                    <ol class="post-faq-list">
+                        <?php foreach ($postFaqItems as $faqIdx => $faqItem): ?>
+                            <li class="post-faq-item">
+                                <span class="post-faq-num" aria-hidden="true"><?php echo str_pad((string) ($faqIdx + 1), 2, '0', STR_PAD_LEFT); ?></span>
+                                <div class="post-faq-body">
+                                    <?php if ($faqItem['title'] !== ''): ?>
+                                        <h3 class="post-faq-q"><?php echo wi_esc($faqItem['title']); ?></h3>
+                                    <?php endif; ?>
+                                    <?php if ($faqItem['desc'] !== ''): ?>
+                                        <div class="post-faq-a"><?php echo nl2br(wi_esc($faqItem['desc'])); ?></div>
+                                    <?php endif; ?>
+                                </div>
+                            </li>
+                        <?php endforeach; ?>
+                    </ol>
+                </section>
+            <?php endif; ?>
+
             <?php if ($hasRelated): ?>
-                <section class="post-related related-section<?php echo $postTabLayout ? ' post-tab-panel' : ''; ?>" id="post-related" aria-labelledby="relatedTitle"<?php if ($postTabLayout): ?> role="tabpanel" data-tab-panel="related" hidden<?php endif; ?>>
+                <section class="post-related related-section<?php echo $postTabLayout ? ' post-tab-panel' : ''; ?>" id="post-related" aria-labelledby="<?php echo $postTabLayout ? 'tabBtnRelated' : 'relatedTitle'; ?>"<?php if ($postTabLayout): ?> role="tabpanel" data-tab-panel="related" hidden<?php endif; ?>>
                     <div class="post-section-head">
                         <h2 class="post-section-title" id="relatedTitle"><?php echo wi_icon('grid'); ?><span>相关推荐</span></h2>
                     </div>
@@ -782,7 +1045,7 @@ $mainClass = 'site-main inner-main post-main' . (!$showBreadcrumb ? ' no-breadcr
                             <article class="post-card">
                                 <a class="post-card-thumb<?php echo $relatedIsDefaultThumb ? ' is-default-thumb' : ''; ?>" href="<?php echo wi_esc($related->permalink); ?>" tabindex="-1" aria-hidden="true">
                                     <?php if (!$relatedIsDefaultThumb): ?>
-                                        <img src="<?php echo wi_esc($relatedThumb); ?>" alt="<?php echo wi_esc($related->title); ?>" loading="lazy" width="640" height="400">
+                                        <img <?php echo wi_thumb_480w_attrs($relatedThumb); ?> alt="<?php echo wi_esc($related->title); ?>" loading="lazy" decoding="async" width="640" height="400">
                                     <?php endif; ?>
                                     <?php if ($relatedCat): ?>
                                         <span class="post-card-cat"><?php echo wi_esc($relatedCat['name']); ?></span>
@@ -802,9 +1065,11 @@ $mainClass = 'site-main inner-main post-main' . (!$showBreadcrumb ? ' no-breadcr
             <?php endif; ?>
 
             <?php if ($postTabLayout): ?>
-                <div class="post-comments-tab post-tab-panel" id="tab-comments" role="tabpanel" aria-labelledby="tabBtnComments" data-tab-panel="comments" hidden>
-                    <?php $this->need('comments.php'); ?>
-                </div>
+                <?php if ($enableSiteComments): ?>
+                    <div class="post-comments-tab post-tab-panel" id="tab-comments" role="tabpanel" aria-labelledby="tabBtnComments" data-tab-panel="comments" hidden>
+                        <?php $this->need('comments.php'); ?>
+                    </div>
+                <?php endif; ?>
             <?php else: ?>
                 <?php $this->need('comments.php'); ?>
             <?php endif; ?>
@@ -812,82 +1077,13 @@ $mainClass = 'site-main inner-main post-main' . (!$showBreadcrumb ? ' no-breadcr
 
         <?php if ($postStyle !== 'centered'): ?>
             <aside class="post-sidebar" aria-label="文章侧边栏">
-                <div class="side-card side-author">
-                    <div class="side-author-top">
-                        <img class="side-avatar" src="<?php echo wi_esc($authorAvatar); ?>" alt="<?php echo wi_esc($authorName); ?>" width="60" height="60" loading="lazy">
-                        <div class="side-author-ident">
-                            <strong class="side-author-name"><?php echo wi_esc($authorName); ?></strong>
-                            <span class="side-author-badge">站长</span>
-                        </div>
-                    </div>
-                    <p class="side-author-desc">记录技术实践、开发笔记与创作分享。</p>
-                    <div class="side-author-stats">
-                        <div class="side-stat">
-                            <strong><?php echo number_format($totalPosts); ?></strong>
-                            <span>文章</span>
-                        </div>
-                        <div class="side-stat">
-                            <strong><?php echo number_format($totalComments); ?></strong>
-                            <span>评论</span>
-                        </div>
-                        <div class="side-stat">
-                            <strong><?php echo number_format($totalViews); ?></strong>
-                            <span>阅读</span>
-                        </div>
-                    </div>
-                    <a class="btn btn-ghost btn-sm side-author-link" href="<?php echo wi_esc(wi_page_url('about')); ?>">
-                        <span>关于博主</span><?php echo wi_icon('arrow-right'); ?>
-                    </a>
-                </div>
-
-                <?php if ($showSidebarToc): ?>
-                    <div class="side-card side-toc" id="postTocCard"<?php if (!$hasSsrToc): ?> hidden<?php endif; ?>>
-                        <h3 class="side-title">文章目录</h3>
-                        <nav class="post-toc" id="postToc" aria-label="文章目录">
-                            <ul class="post-toc-list" id="postTocList"><?php if ($hasSsrToc): ?><?php foreach ($ssrTocItems as $tocItem): ?><li class="toc-item is-<?php echo wi_esc($tocItem['tag']); ?>"><a class="post-toc-link is-<?php echo wi_esc($tocItem['tag']); ?>" href="#<?php echo wi_esc($tocItem['id']); ?>" data-target-id="<?php echo wi_esc($tocItem['id']); ?>"><?php echo wi_esc($tocItem['label']); ?></a></li><?php endforeach; ?><?php endif; ?></ul>
-                        </nav>
-                    </div>
-                <?php endif; ?>
-
-                <?php if (!empty($recentPostsList)): ?>
-                    <div class="side-card">
-                        <h3 class="side-title">最新文章</h3>
-                        <div class="side-post-list">
-                            <?php foreach ($recentPostsList as $rPost): ?>
-                                <?php
-                                $recentThumb = (string) ($rPost['thumb'] ?? '');
-                                $recentIsDefaultThumb = !empty($rPost['is_default_thumb']);
-                                $recentCreated = intval($rPost['created'] ?? 0);
-                                ?>
-                                <a class="side-post" href="<?php echo wi_esc($rPost['permalink']); ?>">
-                                    <span class="side-post-thumb<?php echo $recentIsDefaultThumb ? ' is-default-thumb' : ''; ?>">
-                                        <?php if (!$recentIsDefaultThumb): ?>
-                                            <img src="<?php echo wi_esc($recentThumb); ?>" alt="<?php echo wi_esc($rPost['title']); ?>" width="96" height="64" loading="lazy">
-                                        <?php endif; ?>
-                                    </span>
-                                    <span class="side-post-body">
-                                        <strong class="side-post-title"><?php echo wi_esc($rPost['title']); ?></strong>
-                                        <time class="side-post-date" datetime="<?php echo wi_esc(date('c', $recentCreated)); ?>"><?php echo wi_esc(date('Y-m-d', $recentCreated)); ?></time>
-                                    </span>
-                                </a>
-                            <?php endforeach; ?>
-                        </div>
-                    </div>
-                <?php endif; ?>
-
-                <?php if (!empty($sideCategories)): ?>
-                    <div class="side-card">
-                        <h3 class="side-title">分类导航</h3>
-                        <div class="side-cats">
-                            <?php foreach ($sideCategories as $sideCategory): ?>
-                                <a class="chip" href="<?php echo wi_esc($sideCategory['url']); ?>">
-                                    <span><?php echo wi_esc($sideCategory['name']); ?></span>
-                                    <span class="side-cat-count"><?php echo intval($sideCategory['count']); ?></span>
-                                </a>
-                            <?php endforeach; ?>
-                        </div>
-                    </div>
-                <?php endif; ?>
+                <?php
+                if (function_exists('wi_render_sidebar_widgets')) {
+                    wi_render_sidebar_widgets($this, $ssrTocItems, [
+                        'show_sidebar_toc' => $showSidebarToc,
+                    ]);
+                }
+                ?>
             </aside>
         <?php endif; ?>
     </div>

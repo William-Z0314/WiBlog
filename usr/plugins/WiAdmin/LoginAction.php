@@ -27,6 +27,24 @@ class LoginAction extends Login
 
     public function action()
     {
+        // 若配置了后台登录安全口令，校验经由 /admin/login.php?security=... 签发的门禁 Cookie 或请求参数
+        try {
+            $opts = Db::themeOptions();
+            $secret = trim((string) ($opts['admin_login_secret'] ?? ''));
+            if ($secret !== '' && !$this->user->hasLogin()) {
+                $param = trim((string) $this->request->get('security', ''));
+                $expectedCookie = hash_hmac('sha256', 'login_gate|' . $secret, Db::securityKey());
+                $cookieVal = isset($_COOKIE['wi_login_gate']) ? (string) $_COOKIE['wi_login_gate'] : '';
+                $okParam = ($param !== '' && hash_equals($secret, $param));
+                $okCookie = ($cookieVal !== '' && hash_equals($expectedCookie, $cookieVal));
+                if (!$okParam && !$okCookie) {
+                    Notice::alloc()->set('后台登录受安全口令保护，请通过带口令的登录地址访问。', 'error');
+                    $this->response->goBack();
+                }
+            }
+        } catch (\Throwable $e) {
+        }
+
         $ip = (string) $this->request->getIp();
         $name = trim((string) $this->request->get('name'));
 

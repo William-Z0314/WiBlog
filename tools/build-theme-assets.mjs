@@ -39,6 +39,10 @@ function minifyCss(source) {
     s = s.replace(/\(\s+/g, '(').replace(/\s+\)/g, ')');
     // Remove trailing semicolon before '}'
     s = s.replace(/;}/g, '}');
+    // Safe shorthand compressions outside strings/url(): #aabbcc -> #abc, 0.5 -> .5, and 0px/0em/0rem -> 0 outside math/env functions
+    s = s.replace(/#([0-9a-fA-F])\1([0-9a-fA-F])\2([0-9a-fA-F])\3\b/g, '#$1$2$3');
+    s = s.replace(/([:\s,(])0\.(\d+)/g, '$1.$2');
+    s = s.replace(/(?:calc|env|min|max|clamp)\([^;{}]*\)|([:\s])0(?:px|em|rem)\b/g, (m, pre) => (pre ? pre + '0' : m));
     out += s;
   }
 
@@ -396,12 +400,16 @@ function validateCss(name, css) {
   }
 }
 
-function writeWithGz(filePath, content) {
+function writeWithCompressed(filePath, content) {
   const buf = Buffer.from(content, 'utf8');
   fs.writeFileSync(filePath, buf);
   const gz = zlib.gzipSync(buf, { level: 9 });
   fs.writeFileSync(filePath + '.gz', gz);
-  return { raw: buf.length, gz: gz.length };
+  const br = zlib.brotliCompressSync(buf, {
+    params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11 }
+  });
+  fs.writeFileSync(filePath + '.br', br);
+  return { raw: buf.length, gz: gz.length, br: br.length };
 }
 
 function buildCssBundle(outName, inputs) {
@@ -409,8 +417,8 @@ function buildCssBundle(outName, inputs) {
   const origBytes = srcParts.reduce((a, b) => a + Buffer.byteLength(b, 'utf8'), 0);
   const minified = srcParts.map(minifyCss).join('\n');
   validateCss(outName, minified);
-  const { raw, gz } = writeWithGz(path.join(cssDir, outName), minified);
-  console.log(`CSS ${outName.padEnd(20)} src=${String(origBytes).padStart(7)}B -> min=${String(raw).padStart(7)}B -> gz=${String(gz).padStart(6)}B`);
+  const { raw, gz, br } = writeWithCompressed(path.join(cssDir, outName), minified);
+  console.log(`CSS ${outName.padEnd(20)} src=${String(origBytes).padStart(7)}B -> min=${String(raw).padStart(7)}B -> gz=${String(gz).padStart(6)}B -> br=${String(br).padStart(6)}B`);
 }
 
 function buildJsBundle(outName, inputs) {
@@ -419,27 +427,33 @@ function buildJsBundle(outName, inputs) {
   const minified = srcParts.map(minifyJs).join(';\n');
   // Syntax check via V8 parser
   new vm.Script(minified, { filename: outName });
-  const { raw, gz } = writeWithGz(path.join(jsDir, outName), minified);
-  console.log(`JS  ${outName.padEnd(20)} src=${String(origBytes).padStart(7)}B -> min=${String(raw).padStart(7)}B -> gz=${String(gz).padStart(6)}B`);
+  const { raw, gz, br } = writeWithCompressed(path.join(jsDir, outName), minified);
+  console.log(`JS  ${outName.padEnd(20)} src=${String(origBytes).padStart(7)}B -> min=${String(raw).padStart(7)}B -> gz=${String(gz).padStart(6)}B -> br=${String(br).padStart(6)}B`);
 }
 
-buildCssBundle('core.min.css', ['tokens.css', 'chrome.css', 'popup.css']);
-buildCssBundle('home.min.css', ['home.css']);
-buildCssBundle('post.min.css', ['post.css', 'prism-wi.css']);
+buildCssBundle('core.min.css', ['tokens.css', 'chrome.css', 'ripro-chrome.css', 'popup.css']);
+buildCssBundle('home.min.css', ['home.css', 'ripro-home.css']);
+buildCssBundle('post.min.css', ['post.css', 'ripro-post.css', 'prism-wi.css']);
 buildCssBundle('archive.min.css', ['archive.css']);
+buildCssBundle('pages.min.css', ['pages.css']);
 buildCssBundle('cosmic-404.min.css', ['cosmic-404.css']);
 
-buildJsBundle('core.min.js', ['popup.js', 'main.js']);
-buildJsBundle('post-enhance.min.js', ['post-enhance.js']);
+buildJsBundle('core.min.js', ['popup.js', 'main.js', 'ripro-chrome.js']);
+buildJsBundle('home.min.js', ['ripro-home.js']);
+buildJsBundle('post-enhance.min.js', ['post-enhance.js', 'ripro-post.js']);
+buildJsBundle('poster.min.js', ['ripro-poster.js']);
 buildJsBundle('cosmic-404.min.js', ['cosmic-404.js']);
 
 // Also pre-compress unminified cosmic-404 assets for 404.php (owned by backend-opt)
 for (const [dir, name] of [[cssDir, 'cosmic-404.css'], [jsDir, 'cosmic-404.js']]) {
   const buf = fs.readFileSync(path.join(dir, name));
   fs.writeFileSync(path.join(dir, name + '.gz'), zlib.gzipSync(buf, { level: 9 }));
+  fs.writeFileSync(path.join(dir, name + '.br'), zlib.brotliCompressSync(buf, {
+    params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11 }
+  }));
 }
 
-// Pre-compress SVG vector assets in assets/img/ for Nginx gzip_static
+// Pre-compress SVG vector assets in assets/img/ for Nginx gzip_static / brotli_static
 const imgDir = path.join(rootDir, 'usr/themes/wi-blog/assets/img');
 if (fs.existsSync(imgDir)) {
   for (const name of fs.readdirSync(imgDir).sort()) {
@@ -447,8 +461,12 @@ if (fs.existsSync(imgDir)) {
     const fullPath = path.join(imgDir, name);
     const buf = fs.readFileSync(fullPath);
     const gz = zlib.gzipSync(buf, { level: 9 });
+    const br = zlib.brotliCompressSync(buf, {
+      params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11 }
+    });
     fs.writeFileSync(fullPath + '.gz', gz);
-    console.log(`SVG ${name.padEnd(20)} raw=${String(buf.length).padStart(7)}B -> gz=${String(gz.length).padStart(6)}B`);
+    fs.writeFileSync(fullPath + '.br', br);
+    console.log(`SVG ${name.padEnd(20)} raw=${String(buf.length).padStart(7)}B -> gz=${String(gz.length).padStart(6)}B -> br=${String(br.length).padStart(6)}B`);
   }
 }
 console.log('Done.');

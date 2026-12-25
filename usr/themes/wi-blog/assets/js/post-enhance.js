@@ -1531,7 +1531,130 @@
         });
     }
 
+    /* =================================================================
+     * 11. 延迟接管 Typecho 1.3.0 评论回复定位（替代 <head> 4.4KB 阻塞脚本）
+     * ================================================================= */
+    function initTypechoComment() {
+        if (window.TypechoComment && typeof window.TypechoComment.reply === 'function') {
+            return;
+        }
+        window.TypechoComment = {
+            dom: function (sel) {
+                return document.querySelector(sel);
+            },
+            visiable: function (el, show) {
+                if (el) {
+                    el.style.display = show ? '' : 'none';
+                }
+            },
+            create: function (tag, attr) {
+                const el = document.createElement(tag);
+                if (attr) {
+                    for (const key in attr) {
+                        if (Object.prototype.hasOwnProperty.call(attr, key)) {
+                            el.setAttribute(key, attr[key]);
+                        }
+                    }
+                }
+                return el;
+            },
+            inputParent: function (response, coid) {
+                if (!response) {
+                    return;
+                }
+                const form = response.tagName && response.tagName.toLowerCase() === 'form'
+                    ? response
+                    : response.querySelector('form');
+                if (!form) {
+                    return;
+                }
+                let input = form.querySelector('input[name=parent]');
+                if (input === null && coid) {
+                    input = this.create('input', { type: 'hidden', name: 'parent' });
+                    form.appendChild(input);
+                }
+                if (coid && input) {
+                    input.setAttribute('value', String(coid));
+                } else if (input && input.parentNode) {
+                    input.parentNode.removeChild(input);
+                }
+            },
+            getChild: function (root, node) {
+                if (!root || !node) {
+                    return null;
+                }
+                const parentNode = node.parentNode;
+                if (parentNode === null) {
+                    return null;
+                }
+                if (parentNode === root) {
+                    return node;
+                }
+                return this.getChild(root, parentNode);
+            },
+            _respond: function () {
+                return this.dom('.respond[id^="respond-"]') || this.dom('.respond');
+            },
+            reply: function (htmlId, coid, btn) {
+                const response = this._respond();
+                const comment = this.dom('#' + htmlId);
+                if (!response || !comment) {
+                    return true;
+                }
+                const textarea = response.querySelector('textarea[name=text]');
+                const child = btn ? this.getChild(comment, btn) : null;
+                const holderId = (response.id || 'respond') + '-holder';
+
+                this.inputParent(response, coid);
+
+                if (this.dom('#' + holderId) === null && response.parentNode) {
+                    const holder = this.create('div', { id: holderId });
+                    response.parentNode.insertBefore(holder, response);
+                }
+
+                if (child && child.parentNode === comment) {
+                    comment.insertBefore(response, child.nextSibling);
+                } else {
+                    comment.appendChild(response);
+                }
+
+                this.visiable(this.dom('#cancel-comment-reply-link'), true);
+
+                if (textarea) {
+                    textarea.focus();
+                }
+
+                return false;
+            },
+            cancelReply: function () {
+                const response = this._respond();
+                if (!response) {
+                    return true;
+                }
+                const holderId = (response.id || 'respond') + '-holder';
+                const holder = this.dom('#' + holderId);
+
+                this.inputParent(response, false);
+
+                if (holder === null || !holder.parentNode) {
+                    return true;
+                }
+
+                this.visiable(this.dom('#cancel-comment-reply-link'), false);
+                holder.parentNode.insertBefore(response, holder);
+                return false;
+            }
+        };
+    }
+
+    window.WiPostUtil = {
+        showToast: showToast,
+        copyText: copyText
+    };
+    initTypechoComment();
+
     function init() {
+        initTypechoComment();
         initCodeBlocks();
         initVideoLogo();
         initLightbox();

@@ -17,18 +17,24 @@ if (!defined('__TYPECHO_ROOT_DIR__')) {
  */
 class Db
 {
-    public const VERSION = '2.0.0';
+    public const VERSION = '2.1.0';
     public const WIDTH_RATIOS = [50, 60, 75, 85, 95];
+    public const MENU_LOCATIONS = ['main', 'footer', 'footer_about', 'mobile_bar', 'rollbar'];
+    private const APCU_PREFIX = 'wiblog:';
 
     private static ?TypechoDb $db = null;
     private static ?array $settingsCache = null;
+    private static ?array $themeOptionsCache = null;
     private static ?array $homeLayoutCache = null;
+    private static ?array $sidebarWidgetsCache = null;
     private static ?array $displaySettingsCache = null;
     private static ?array $categoryMetaMapCache = null;
     private static ?array $enabledPopupsCache = null;
     private static array $menuTreeCache = [];
+    private static array $frontBundleCache = [];
     private static array $memCache = [];
     private static ?string $resolvedCacheDir = null;
+    private static ?bool $apcuAvailable = null;
     private static bool $tablesEnsured = false;
 
     /** 导出配置时跳过敏感凭据键 */
@@ -98,6 +104,8 @@ class Db
                 `target_id` int(10) unsigned NOT NULL DEFAULT 0,
                 `url` varchar(255) NOT NULL DEFAULT '',
                 `icon` varchar(40) NOT NULL DEFAULT '',
+                `badge` varchar(24) NOT NULL DEFAULT '',
+                `badge_color` varchar(20) NOT NULL DEFAULT '',
                 `target` varchar(10) NOT NULL DEFAULT '_self',
                 `visibility` varchar(20) NOT NULL DEFAULT 'all',
                 `enabled` tinyint(1) NOT NULL DEFAULT 1,
@@ -242,11 +250,23 @@ class Db
                 UNIQUE KEY `uniq_keyword` (`keyword`),
                 KEY `count_last` (`count`, `last_searched`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+            "CREATE TABLE IF NOT EXISTS `{$p}wi_post_favs` (
+                `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+                `cid` int(10) unsigned NOT NULL,
+                `uid` int(10) unsigned NOT NULL,
+                `created` int(10) unsigned NOT NULL DEFAULT 0,
+                PRIMARY KEY (`id`),
+                UNIQUE KEY `uniq_cid_uid` (`cid`, `uid`),
+                KEY `idx_cid` (`cid`),
+                KEY `idx_uid_created` (`uid`, `created`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
         ];
 
         foreach ($tables as $sql) {
             $db->query($sql, TypechoDb::WRITE);
         }
+
+        self::ensureMenuBadgeColumns();
 
         foreach (self::defaultSettings() as $key => $value) {
             if (!self::hasSetting($key)) {
@@ -255,6 +275,42 @@ class Db
         }
         self::setSetting('schema_version', self::VERSION);
         self::$tablesEnsured = true;
+    }
+
+    /**
+     * 幂等为既有 wi_menus 表补齐 badge / badge_color 列（查 INFORMATION_SCHEMA 防重复报错）
+     */
+    private static function ensureMenuBadgeColumns(): void
+    {
+        try {
+            $db = self::db();
+            $tableName = $db->getPrefix() . 'wi_menus';
+            $rows = $db->fetchAll(
+                $db->query(
+                    "SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS "
+                    . "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '" . str_replace("'", "''", $tableName) . "' "
+                    . "AND COLUMN_NAME IN ('badge', 'badge_color')"
+                )
+            ) ?: [];
+            $existing = [];
+            foreach ($rows as $r) {
+                if (isset($r['COLUMN_NAME'])) {
+                    $existing[(string) $r['COLUMN_NAME']] = true;
+                }
+            }
+            $alters = [];
+            if (!isset($existing['badge'])) {
+                $alters[] = "ADD COLUMN `badge` varchar(24) NOT NULL DEFAULT '' AFTER `icon`";
+            }
+            if (!isset($existing['badge_color'])) {
+                $alters[] = "ADD COLUMN `badge_color` varchar(20) NOT NULL DEFAULT '' AFTER `badge`";
+            }
+            if (!empty($alters)) {
+                $db->query("ALTER TABLE `{$tableName}` " . implode(', ', $alters), TypechoDb::WRITE);
+            }
+        } catch (\Throwable $e) {
+            error_log('[WiAdmin] ensureMenuBadgeColumns failed: ' . $e->getMessage());
+        }
     }
 
     /**
@@ -344,9 +400,15 @@ class Db
             'upload_webp_quality'          => '82',
             // 桌面端页面内容宽度比例（%）
             'site_width_ratio'             => '75',
-            // 主页可视化组件布局 & 全站显示设置（JSON）
+            // 主页可视化组件布局、全站显示设置、统一主题设置与自定义器草稿（JSON）
             'home_layout_json'             => '',
             'display_settings_json'        => '',
+            'theme_options_json'           => '',
+            'sidebar_widgets_json'         => '',
+            'home_layout_draft_json'       => '',
+            'sidebar_widgets_draft_json'   => '',
+            'custom_css_draft'             => '',
+            'customizer_draft_meta'        => '',
         ];
     }
 
@@ -368,7 +430,7 @@ class Db
             foreach ($rows as $row) {
                 $settings[$row['name']] = $row['value'];
             }
-            self::cacheSet('wi_settings_all', $settings, 300);
+            self::cacheSet('wi_settings_all', $settings, 3600);
         } catch (\Throwable $e) {
             // 表尚未创建时返回默认值
         }
@@ -403,12 +465,26 @@ class Db
             $db->query($db->insert('table.wi_settings')->rows(['name' => $name, 'value' => $value]));
         }
         self::$settingsCache = null;
+        self::$frontBundleCache = [];
         if ($name === 'home_layout_json') {
             self::$homeLayoutCache = null;
+            self::cacheFlush('wi_home_layout_clean');
         } elseif ($name === 'display_settings_json') {
             self::$displaySettingsCache = null;
+            self::cacheFlush('wi_display_clean');
+        } elseif ($name === 'theme_options_json') {
+            self::$themeOptionsCache = null;
+            self::cacheFlush('wi_theme_opts_clean');
+            self::cacheFlush('site_notify_payload');
+        } elseif ($name === 'sidebar_widgets_json') {
+            self::$sidebarWidgetsCache = null;
+            self::cacheFlush('wi_sidebar_widgets_clean');
+        } elseif (in_array($name, ['login_protect', 'login_max_attempts', 'login_lock_minutes', 'log_retention_days', 'site_width_ratio', 'auth_modal_register_enabled'], true)) {
+            self::$themeOptionsCache = null;
+            self::cacheFlush('wi_theme_opts_clean');
         }
         self::cacheFlush('wi_settings_all');
+        self::cacheFlush('site_front_bundle_');
     }
 
     public static function saveSettings(array $values): void
@@ -419,6 +495,246 @@ class Db
                 self::setSetting($key, (string) $value);
             }
         }
+    }
+
+    /* ---------------------------------------------------------------------
+     * 站内安全签名秘钥、预览令牌与统一主题设置（theme_options_json）
+     * ------------------------------------------------------------------- */
+
+    /**
+     * 获取或惰性生成 32 位十六进制站内安全签名秘钥（用于图形验证码 HMAC、自定义器预览令牌）
+     */
+    public static function securityKey(): string
+    {
+        $settings = self::settings();
+        $raw = trim((string) ($settings['theme_options_json'] ?? ''));
+        if ($raw !== '') {
+            $decoded = json_decode($raw, true);
+            if (is_array($decoded) && !empty($decoded['site_security_key'])) {
+                $k = preg_replace('/[^a-fA-F0-9]/', '', (string) $decoded['site_security_key']);
+                if (strlen((string) $k) >= 16) {
+                    return (string) $k;
+                }
+            }
+        }
+        $storedKey = trim((string) self::setting('wi_internal_secret', ''));
+        if (strlen($storedKey) >= 16) {
+            return $storedKey;
+        }
+        $generated = bin2hex(random_bytes(16));
+        try {
+            self::setSetting('wi_internal_secret', $generated);
+        } catch (\Throwable $e) {
+        }
+        return $generated;
+    }
+
+    /**
+     * 生成管理员可视化自定义器草稿预览令牌（有效期覆盖当前与上一小时，约 2 小时）
+     */
+    public static function previewToken(int $uid = 0, ?string $hourSlot = null): string
+    {
+        if ($uid <= 0) {
+            try {
+                $u = User::alloc();
+                if ($u->hasLogin()) {
+                    $uid = (int) $u->uid;
+                }
+            } catch (\Throwable $e) {
+            }
+        }
+        $slot = $hourSlot !== null ? $hourSlot : date('YmdH');
+        return hash_hmac('sha256', 'wi_preview|' . $uid . '|' . $slot, self::securityKey());
+    }
+
+    /**
+     * 校验管理员可视化自定义器草稿预览令牌
+     */
+    public static function verifyPreviewToken(string $token, int $uid = 0): bool
+    {
+        $token = trim($token);
+        if ($token === '' || strlen($token) !== 64) {
+            return false;
+        }
+        $cur = self::previewToken($uid, date('YmdH'));
+        if (hash_equals($cur, $token)) {
+            return true;
+        }
+        $prev = self::previewToken($uid, date('YmdH', time() - 3600));
+        return hash_equals($prev, $token);
+    }
+
+    /**
+     * 读取统一主题设置（11 个非商城分组，优先命中已清洗内存态缓存）
+     */
+    public static function themeOptions(bool $fresh = false): array
+    {
+        if (!$fresh && self::$themeOptionsCache !== null) {
+            return self::$themeOptionsCache;
+        }
+        if (!$fresh) {
+            $cached = self::cacheGet('wi_theme_opts_clean');
+            if (is_array($cached)) {
+                return self::$themeOptionsCache = $cached;
+            }
+        }
+        $svcFile = __DIR__ . '/services/ThemeOptionsService.php';
+        if (is_file($svcFile)) {
+            require_once $svcFile;
+            if (class_exists('\\TypechoPlugin\\WiAdmin\\Services\\ThemeOptionsService')) {
+                $opts = \TypechoPlugin\WiAdmin\Services\ThemeOptionsService::getAll($fresh);
+                self::cacheSet('wi_theme_opts_clean', $opts, 3600);
+                return self::$themeOptionsCache = $opts;
+            }
+        }
+        return self::$themeOptionsCache = [];
+    }
+
+    /**
+     * 前台引导单键配置包（TTL 3600s）：一次性返回已清洗的 settings / theme_options /
+     * display_settings / home_layout / sidebar_widgets / cat_meta_map / cat_tree /
+     * popups_enabled / 5 位置 menus，彻底消除每请求 15~18 次分散缓存读取与重复清洗
+     */
+    public static function frontBundle(bool $loggedIn = false, bool $fresh = false): array
+    {
+        $keySuffix = $loggedIn ? '1' : '0';
+        if (!$fresh && isset(self::$frontBundleCache[$keySuffix])) {
+            return self::$frontBundleCache[$keySuffix];
+        }
+
+        $cacheKey = 'site_front_bundle_' . $keySuffix;
+        if (!$fresh) {
+            $cached = self::cacheGet($cacheKey);
+            if (is_array($cached) && isset($cached['settings'], $cached['theme_options'], $cached['cat_tree'], $cached['menus'])) {
+                self::hydrateFromBundle($cached, $loggedIn);
+                return self::$frontBundleCache[$keySuffix] = $cached;
+            }
+        }
+
+        $settings = self::settings($fresh);
+        $themeOptions = self::themeOptions($fresh);
+        $displaySettings = self::displaySettings($fresh);
+        $homeLayout = self::homeLayout($fresh);
+        $sidebarWidgets = self::sidebarWidgets($fresh);
+        $catMetaMap = self::categoryMetaMap($fresh);
+        $catTree = self::buildCategoryTreeData($catMetaMap);
+        $popupsEnabled = self::popups(true);
+        $menus = [];
+        foreach (self::MENU_LOCATIONS as $loc) {
+            $menus[$loc] = self::menuTree($loc, $loggedIn);
+        }
+
+        $bundle = [
+            'settings'         => $settings,
+            'theme_options'    => $themeOptions,
+            'display_settings' => $displaySettings,
+            'home_layout'      => $homeLayout,
+            'sidebar_widgets'  => $sidebarWidgets,
+            'cat_meta_map'     => $catMetaMap,
+            'cat_tree'         => $catTree,
+            'popups_enabled'   => $popupsEnabled,
+            'menus'            => $menus,
+        ];
+
+        self::cacheSet($cacheKey, $bundle, 3600);
+        self::$frontBundleCache[$keySuffix] = $bundle;
+        return $bundle;
+    }
+
+    private static function hydrateFromBundle(array $bundle, bool $loggedIn): void
+    {
+        if (isset($bundle['settings']) && is_array($bundle['settings'])) {
+            self::$settingsCache = $bundle['settings'];
+        }
+        if (isset($bundle['theme_options']) && is_array($bundle['theme_options'])) {
+            self::$themeOptionsCache = $bundle['theme_options'];
+        }
+        if (isset($bundle['display_settings']) && is_array($bundle['display_settings'])) {
+            self::$displaySettingsCache = $bundle['display_settings'];
+        }
+        if (isset($bundle['home_layout']) && is_array($bundle['home_layout'])) {
+            self::$homeLayoutCache = $bundle['home_layout'];
+        }
+        if (isset($bundle['sidebar_widgets']) && is_array($bundle['sidebar_widgets'])) {
+            self::$sidebarWidgetsCache = $bundle['sidebar_widgets'];
+        }
+        if (isset($bundle['cat_meta_map']) && is_array($bundle['cat_meta_map'])) {
+            self::$categoryMetaMapCache = $bundle['cat_meta_map'];
+        }
+        if (isset($bundle['popups_enabled']) && is_array($bundle['popups_enabled'])) {
+            self::$enabledPopupsCache = $bundle['popups_enabled'];
+        }
+        if (isset($bundle['menus']) && is_array($bundle['menus'])) {
+            $flag = $loggedIn ? '1' : '0';
+            foreach ($bundle['menus'] as $loc => $tree) {
+                if (is_array($tree)) {
+                    self::$menuTreeCache['menu_tree_' . $loc . '_' . $flag] = $tree;
+                }
+            }
+        }
+    }
+
+    /**
+     * 构建全部分类基础树（与主题 wi_all_categories_cached() 返回结构 100% 对齐）
+     */
+    private static function buildCategoryTreeData(array $metaMap): array
+    {
+        $cached = self::cacheGet('site_cat_tree');
+        if (is_array($cached) && isset($cached['rows'], $cached['by_slug'])) {
+            return $cached;
+        }
+        $rows = [];
+        $bySlug = [];
+        try {
+            $db = self::db();
+            $rawRows = $db->fetchAll(
+                $db->select('mid', 'name', 'slug', 'count', 'parent', 'order')
+                    ->from('table.metas')
+                    ->where('type = ?', 'category')
+                    ->order('order', TypechoDb::SORT_ASC)
+                    ->order('mid', TypechoDb::SORT_ASC)
+            ) ?: [];
+            $options = Options::alloc();
+            $indexUrl = (string) $options->index;
+            foreach ($rawRows as $row) {
+                $mid = (int) $row['mid'];
+                $slug = (string) $row['slug'];
+                $bySlug[$slug] = $mid;
+                $url = '';
+                try {
+                    $url = (string) Router::url('category', ['slug' => $slug], $indexUrl);
+                } catch (\Throwable $ignore) {
+                    $url = Common::url('category/' . rawurlencode($slug) . '/', (string) $options->siteUrl);
+                }
+                $rows[] = [
+                    'mid'    => $mid,
+                    'name'   => (string) $row['name'],
+                    'slug'   => $slug,
+                    'count'  => (int) $row['count'],
+                    'parent' => (int) $row['parent'],
+                    'order'  => (int) ($row['order'] ?? 0),
+                    'url'    => $url,
+                    'meta'   => isset($metaMap[$mid]) ? $metaMap[$mid] : [],
+                ];
+            }
+            $data = ['rows' => $rows, 'by_slug' => $bySlug];
+            self::cacheSet('site_cat_tree', $data, 3600);
+            return $data;
+        } catch (\Throwable $e) {
+            return ['rows' => [], 'by_slug' => []];
+        }
+    }
+
+    /**
+     * 保存统一主题设置（局部或全量 patch）
+     */
+    public static function saveThemeOptions(array $patch, ?array $displayPatch = null, ?array $mailFlatPatch = null): array
+    {
+        $svcFile = __DIR__ . '/services/ThemeOptionsService.php';
+        require_once $svcFile;
+        $saved = \TypechoPlugin\WiAdmin\Services\ThemeOptionsService::save($patch, $displayPatch, $mailFlatPatch);
+        self::$themeOptionsCache = $saved;
+        return $saved;
     }
 
     /* ---------------------------------------------------------------------
@@ -470,11 +786,17 @@ class Db
                 return [
                     'title'              => '',
                     'subtitle'           => '',
+                    'bg_type'            => 'img',
+                    'mobile_img_bg'      => true,
                     'bg_image'           => '',
+                    'bg_video'           => '',
+                    'effect_bgcolor'     => '#1e3a8a',
+                    'effect_color'       => '#60a5fa',
                     'bg_overlay'         => 52,
                     'height'             => 380,
                     'align'              => 'center',
                     'show_search'        => true,
+                    'show_cat_select'    => true,
                     'search_placeholder' => '搜索文章、教程、标签或关键词…',
                     'show_hot_tags'      => true,
                     'hot_tags_label'     => '搜索热词',
@@ -486,6 +808,9 @@ class Db
             case 'activity':
                 return [
                     'label'       => '网站动态',
+                    'bg_color'    => 'primary',
+                    'autoplay'    => true,
+                    'interval_ms' => 4000,
                     'show_notice' => true,
                     'notice_text' => '',
                     'limit'       => 6,
@@ -498,6 +823,7 @@ class Db
                     'selected_slugs' => [],
                     'limit'          => 5,
                     'columns'        => 5,
+                    'carousel'       => false,
                     'card_height'    => 102,
                     'bg_mode'        => 'theme',
                     'bg_light'       => '',
@@ -516,6 +842,8 @@ class Db
                     'tab_slugs'       => [],
                     'tab_limit'       => 5,
                     'all_tab_label'   => '最新',
+                    'exclude_cats'    => [],
+                    'ajax_tab_switch' => true,
                     'posts_limit'     => 12,
                     'columns'         => 0,
                     'style'           => 'inherit',
@@ -523,17 +851,83 @@ class Db
                 ];
             case 'category_showcase':
                 return [
-                    'category_slug'  => '',
-                    'title'          => '精选专题',
-                    'description'    => '',
-                    'layout'         => 'featured',
-                    'featured_tag'   => '置顶',
-                    'limit'          => 5,
-                    'show_excerpt'   => true,
-                    'show_meta'      => true,
-                    'show_more_link' => true,
-                    'more_text'      => '查看更多',
-                    'more_url'       => '',
+                    'category_slug'     => '',
+                    'title'             => '精选专题',
+                    'description'       => '',
+                    'layout'            => 'featured',
+                    'orderby'           => 'date',
+                    'inherit_cat_style' => true,
+                    'featured_tag'      => '置顶',
+                    'limit'             => 5,
+                    'show_excerpt'      => true,
+                    'show_meta'         => true,
+                    'show_more_link'    => true,
+                    'more_text'         => '查看更多',
+                    'more_url'          => '',
+                ];
+            case 'slider':
+                return [
+                    'container'   => 'contained',
+                    'autoplay'    => true,
+                    'autoplay_ms' => 5000,
+                    'loop'        => true,
+                    'nav'         => true,
+                    'dots'        => true,
+                    'items'       => 1,
+                    'height'      => 420,
+                    'slides'      => [
+                        [
+                            'img'      => '',
+                            'title'    => '欢迎来到 WiBlog',
+                            'desc'     => '模块化可编排的现代博客体验',
+                            'href'     => '',
+                            'target'   => '_self',
+                            'btn_text' => '立即探索',
+                        ],
+                    ],
+                ];
+            case 'cms_posts':
+                return [
+                    'title'         => 'CMS 精选',
+                    'subtitle'      => '热门专题文章推荐',
+                    'style'         => 'grid_overlay',
+                    'big_right'     => false,
+                    'category_slug' => '',
+                    'orderby'       => 'date',
+                    'show_more'     => true,
+                    'more_url'      => '',
+                ];
+            case 'division':
+                return [
+                    'title'      => '',
+                    'icon_style' => 'rounded',
+                    'columns'    => 4,
+                    'items'      => [
+                        ['title' => '精选教程', 'icon' => 'code', 'color' => '#2163e8', 'desc' => '系统化实战开发与部署笔记', 'link' => '', 'target' => '_self'],
+                        ['title' => '服务器实测', 'icon' => 'server', 'color' => '#16a34a', 'desc' => '真实基准数据与线路测评', 'link' => '', 'target' => '_self'],
+                        ['title' => '效率工具', 'icon' => 'sparkles', 'color' => '#d97706', 'desc' => '实用开源项目与运维脚本', 'link' => '', 'target' => '_self'],
+                        ['title' => '社区交流', 'icon' => 'globe', 'color' => '#4f46e5', 'desc' => '开放评论讨论与友邻共建', 'link' => '', 'target' => '_self'],
+                    ],
+                ];
+            case 'bg_banner':
+                return [
+                    'title'      => '探索更多精选内容',
+                    'desc'       => '持续更新技术教程、性能实测与建站实践',
+                    'bg_image'   => '',
+                    'bg_style'   => 'fixed',
+                    'bg_overlay' => 55,
+                    'buttons'    => [
+                        ['title' => '浏览归档', 'icon' => 'archive', 'link' => '/archives.html', 'target' => '_self', 'color' => 'primary'],
+                        ['title' => '交换友链', 'icon' => 'link', 'link' => '/links.html', 'target' => '_self', 'color' => 'light'],
+                    ],
+                ];
+            case 'title_posts':
+                return [
+                    'title'    => '精选导读',
+                    'subtitle' => '按分类快速浏览最新文章',
+                    'columns'  => 3,
+                    'count'    => 5,
+                    'groups'   => [],
                 ];
             case 'coupons':
                 return [
@@ -549,13 +943,15 @@ class Db
                 ];
             case 'stats':
                 return [
-                    'title'       => '',
-                    'bg_image'    => '',
-                    'bg_overlay'  => 58,
-                    'columns'     => 5,
-                    'start_date'  => '',
-                    'recent_days' => 7,
-                    'items'       => [
+                    'title'         => '',
+                    'bg_image'      => '',
+                    'bg_style'      => 'fixed',
+                    'bg_overlay'    => 58,
+                    'animate_count' => true,
+                    'columns'       => 5,
+                    'start_date'    => '',
+                    'recent_days'   => 7,
+                    'items'         => [
                         ['type' => 'days', 'label' => '运营天数', 'value' => '', 'suffix' => '', 'enabled' => true],
                         ['type' => 'posts', 'label' => '文章总数', 'value' => '', 'suffix' => '', 'enabled' => true],
                         ['type' => 'recent_posts', 'label' => '近7天更新', 'value' => '', 'suffix' => '', 'enabled' => true],
@@ -583,8 +979,14 @@ class Db
 
     public static function sanitizeHomeLayout(array $blocks): array
     {
-        $allowedTypes = ['hero', 'activity', 'categories', 'recent_posts', 'category_showcase', 'coupons', 'stats'];
-        $statItemTypes = ['days', 'posts', 'recent_posts', 'comments', 'views', 'categories', 'users', 'custom'];
+        $allowedTypes = [
+            'hero', 'activity', 'categories', 'recent_posts', 'category_showcase',
+            'slider', 'cms_posts', 'division', 'bg_banner', 'title_posts',
+            'coupons', 'stats',
+        ];
+        $statItemTypes = ['days', 'posts', 'users', 'today_users', 'recent_posts', 'categories', 'tags', 'comments', 'views', 'custom'];
+        $allowedOrderby = ['date', 'rand', 'comments', 'views', 'modified', 'title', 'cid'];
+        $allowedBtnColors = ['primary', 'secondary', 'success', 'danger', 'warning', 'info', 'light', 'dark'];
         $usedIds = [];
         $out = [];
 
@@ -621,12 +1023,21 @@ class Db
                 case 'hero':
                     $cfg['title'] = mb_substr(trim((string) ($rawCfg['title'] ?? $def['title'])), 0, 120);
                     $cfg['subtitle'] = mb_substr(trim((string) ($rawCfg['subtitle'] ?? $def['subtitle'])), 0, 260);
+                    $bgType = (string) ($rawCfg['bg_type'] ?? $def['bg_type']);
+                    $cfg['bg_type'] = in_array($bgType, ['img', 'video', 'waves', 'clouds', 'net', 'halo'], true) ? $bgType : 'img';
+                    $cfg['mobile_img_bg'] = self::toBool($rawCfg['mobile_img_bg'] ?? $def['mobile_img_bg'], true);
                     $cfg['bg_image'] = self::sanitizeMediaUrl((string) ($rawCfg['bg_image'] ?? ''));
+                    $cfg['bg_video'] = self::sanitizeMediaUrl((string) ($rawCfg['bg_video'] ?? ''));
+                    $effBg = trim((string) ($rawCfg['effect_bgcolor'] ?? $def['effect_bgcolor']));
+                    $cfg['effect_bgcolor'] = preg_match('/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/', $effBg) ? strtolower($effBg) : $def['effect_bgcolor'];
+                    $effFg = trim((string) ($rawCfg['effect_color'] ?? $def['effect_color']));
+                    $cfg['effect_color'] = preg_match('/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/', $effFg) ? strtolower($effFg) : $def['effect_color'];
                     $cfg['bg_overlay'] = max(0, min(90, (int) ($rawCfg['bg_overlay'] ?? $def['bg_overlay'])));
                     $cfg['height'] = max(220, min(720, (int) ($rawCfg['height'] ?? $def['height'])));
                     $align = (string) ($rawCfg['align'] ?? $def['align']);
                     $cfg['align'] = in_array($align, ['center', 'left'], true) ? $align : 'center';
                     $cfg['show_search'] = self::toBool($rawCfg['show_search'] ?? $def['show_search'], true);
+                    $cfg['show_cat_select'] = self::toBool($rawCfg['show_cat_select'] ?? $def['show_cat_select'], true);
                     $cfg['search_placeholder'] = mb_substr(trim((string) ($rawCfg['search_placeholder'] ?? $def['search_placeholder'])), 0, 120);
                     $cfg['show_hot_tags'] = self::toBool($rawCfg['show_hot_tags'] ?? $def['show_hot_tags'], true);
                     $cfg['hot_tags_label'] = mb_substr(trim((string) ($rawCfg['hot_tags_label'] ?? $def['hot_tags_label'])), 0, 40);
@@ -664,6 +1075,10 @@ class Db
 
                 case 'activity':
                     $cfg['label'] = mb_substr(trim((string) ($rawCfg['label'] ?? $def['label'])), 0, 40);
+                    $bgc = (string) ($rawCfg['bg_color'] ?? $def['bg_color']);
+                    $cfg['bg_color'] = in_array($bgc, ['primary', 'success', 'danger', 'warning', 'secondary', 'dark'], true) ? $bgc : 'primary';
+                    $cfg['autoplay'] = self::toBool($rawCfg['autoplay'] ?? $def['autoplay'], true);
+                    $cfg['interval_ms'] = max(2000, min(12000, (int) ($rawCfg['interval_ms'] ?? $def['interval_ms'])));
                     $cfg['show_notice'] = self::toBool($rawCfg['show_notice'] ?? $def['show_notice'], true);
                     $cfg['notice_text'] = mb_substr(trim((string) ($rawCfg['notice_text'] ?? $def['notice_text'])), 0, 200);
                     $cfg['limit'] = max(1, min(20, (int) ($rawCfg['limit'] ?? $def['limit'])));
@@ -689,6 +1104,7 @@ class Db
                     $cfg['selected_slugs'] = $slugs;
                     $cfg['limit'] = max(1, min(20, (int) ($rawCfg['limit'] ?? $def['limit'])));
                     $cfg['columns'] = max(2, min(6, (int) ($rawCfg['columns'] ?? $def['columns'])));
+                    $cfg['carousel'] = self::toBool($rawCfg['carousel'] ?? $def['carousel'], false);
                     $cfg['card_height'] = max(64, min(240, (int) ($rawCfg['card_height'] ?? $def['card_height'])));
                     $bgMode = (string) ($rawCfg['bg_mode'] ?? $def['bg_mode']);
                     $cfg['bg_mode'] = in_array($bgMode, ['theme', 'custom'], true) ? $bgMode : 'theme';
@@ -723,6 +1139,20 @@ class Db
                     $cfg['tab_slugs'] = $tabSlugs;
                     $cfg['tab_limit'] = max(1, min(12, (int) ($rawCfg['tab_limit'] ?? $def['tab_limit'])));
                     $cfg['all_tab_label'] = mb_substr(trim((string) ($rawCfg['all_tab_label'] ?? $def['all_tab_label'])), 0, 30);
+                    $excl = [];
+                    if (isset($rawCfg['exclude_cats']) && is_array($rawCfg['exclude_cats'])) {
+                        foreach ($rawCfg['exclude_cats'] as $s) {
+                            $s = mb_substr(trim((string) $s), 0, 80);
+                            if ($s !== '' && !in_array($s, $excl, true)) {
+                                $excl[] = $s;
+                            }
+                            if (count($excl) >= 30) {
+                                break;
+                            }
+                        }
+                    }
+                    $cfg['exclude_cats'] = $excl;
+                    $cfg['ajax_tab_switch'] = self::toBool($rawCfg['ajax_tab_switch'] ?? $def['ajax_tab_switch'], true);
                     $cfg['posts_limit'] = max(1, min(48, (int) ($rawCfg['posts_limit'] ?? $def['posts_limit'])));
                     $cfg['columns'] = max(0, min(6, (int) ($rawCfg['columns'] ?? $def['columns'])));
                     $style = (string) ($rawCfg['style'] ?? $def['style']);
@@ -736,6 +1166,9 @@ class Db
                     $cfg['description'] = mb_substr(trim((string) ($rawCfg['description'] ?? $def['description'])), 0, 200);
                     $layout = (string) ($rawCfg['layout'] ?? $def['layout']);
                     $cfg['layout'] = in_array($layout, ['featured', 'grid', 'list'], true) ? $layout : 'featured';
+                    $ob = (string) ($rawCfg['orderby'] ?? $def['orderby']);
+                    $cfg['orderby'] = in_array($ob, $allowedOrderby, true) ? $ob : 'date';
+                    $cfg['inherit_cat_style'] = self::toBool($rawCfg['inherit_cat_style'] ?? $def['inherit_cat_style'], true);
                     $cfg['featured_tag'] = mb_substr(trim((string) ($rawCfg['featured_tag'] ?? $def['featured_tag'])), 0, 20);
                     $cfg['limit'] = max(1, min(16, (int) ($rawCfg['limit'] ?? $def['limit'])));
                     $cfg['show_excerpt'] = self::toBool($rawCfg['show_excerpt'] ?? $def['show_excerpt'], true);
@@ -743,6 +1176,127 @@ class Db
                     $cfg['show_more_link'] = self::toBool($rawCfg['show_more_link'] ?? $def['show_more_link'], true);
                     $cfg['more_text'] = mb_substr(trim((string) ($rawCfg['more_text'] ?? $def['more_text'])), 0, 40);
                     $cfg['more_url'] = self::sanitizeMediaUrl((string) ($rawCfg['more_url'] ?? ''));
+                    break;
+
+                case 'slider':
+                    $cont = (string) ($rawCfg['container'] ?? $def['container']);
+                    $cfg['container'] = in_array($cont, ['full', 'contained'], true) ? $cont : 'contained';
+                    $cfg['autoplay'] = self::toBool($rawCfg['autoplay'] ?? $def['autoplay'], true);
+                    $cfg['autoplay_ms'] = max(2000, min(15000, (int) ($rawCfg['autoplay_ms'] ?? $def['autoplay_ms'])));
+                    $cfg['loop'] = self::toBool($rawCfg['loop'] ?? $def['loop'], true);
+                    $cfg['nav'] = self::toBool($rawCfg['nav'] ?? $def['nav'], true);
+                    $cfg['dots'] = self::toBool($rawCfg['dots'] ?? $def['dots'], true);
+                    $cfg['items'] = max(1, min(3, (int) ($rawCfg['items'] ?? $def['items'])));
+                    $cfg['height'] = max(220, min(680, (int) ($rawCfg['height'] ?? $def['height'])));
+                    $slides = [];
+                    if (isset($rawCfg['slides']) && is_array($rawCfg['slides'])) {
+                        foreach ($rawCfg['slides'] as $sl) {
+                            if (!is_array($sl) || count($slides) >= 12) {
+                                continue;
+                            }
+                            $slides[] = [
+                                'img'      => self::sanitizeMediaUrl((string) ($sl['img'] ?? '')),
+                                'title'    => mb_substr(trim((string) ($sl['title'] ?? '')), 0, 100),
+                                'desc'     => mb_substr(trim((string) ($sl['desc'] ?? '')), 0, 260),
+                                'href'     => self::sanitizeMediaUrl((string) ($sl['href'] ?? '')),
+                                'target'   => (($sl['target'] ?? '_self') === '_blank') ? '_blank' : '_self',
+                                'btn_text' => mb_substr(trim((string) ($sl['btn_text'] ?? '')), 0, 30),
+                            ];
+                        }
+                    } else {
+                        $slides = $def['slides'];
+                    }
+                    $cfg['slides'] = $slides;
+                    break;
+
+                case 'cms_posts':
+                    $cfg['title'] = mb_substr(trim((string) ($rawCfg['title'] ?? $def['title'])), 0, 80);
+                    $cfg['subtitle'] = mb_substr(trim((string) ($rawCfg['subtitle'] ?? $def['subtitle'])), 0, 160);
+                    $cmsStyle = (string) ($rawCfg['style'] ?? $def['style']);
+                    $cfg['style'] = in_array($cmsStyle, ['grid_overlay', 'list'], true) ? $cmsStyle : 'grid_overlay';
+                    $cfg['big_right'] = self::toBool($rawCfg['big_right'] ?? $def['big_right'], false);
+                    $cfg['category_slug'] = mb_substr(trim((string) ($rawCfg['category_slug'] ?? '')), 0, 80);
+                    $ob = (string) ($rawCfg['orderby'] ?? $def['orderby']);
+                    $cfg['orderby'] = in_array($ob, $allowedOrderby, true) ? $ob : 'date';
+                    $cfg['show_more'] = self::toBool($rawCfg['show_more'] ?? $def['show_more'], true);
+                    $cfg['more_url'] = self::sanitizeMediaUrl((string) ($rawCfg['more_url'] ?? ''));
+                    break;
+
+                case 'division':
+                    $cfg['title'] = mb_substr(trim((string) ($rawCfg['title'] ?? '')), 0, 80);
+                    $ist = (string) ($rawCfg['icon_style'] ?? $def['icon_style']);
+                    $cfg['icon_style'] = in_array($ist, ['rounded', 'circle'], true) ? $ist : 'rounded';
+                    $cfg['columns'] = max(2, min(4, (int) ($rawCfg['columns'] ?? $def['columns'])));
+                    $dItems = [];
+                    if (isset($rawCfg['items']) && is_array($rawCfg['items'])) {
+                        foreach ($rawCfg['items'] as $di) {
+                            if (!is_array($di) || count($dItems) >= 8) {
+                                continue;
+                            }
+                            $col = trim((string) ($di['color'] ?? '#2163e8'));
+                            $dItems[] = [
+                                'title'  => mb_substr(trim((string) ($di['title'] ?? '')), 0, 40),
+                                'icon'   => mb_substr(trim((string) ($di['icon'] ?? 'spark')), 0, 40),
+                                'color'  => preg_match('/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/', $col) ? strtolower($col) : '#2163e8',
+                                'desc'   => mb_substr(trim((string) ($di['desc'] ?? '')), 0, 120),
+                                'link'   => self::sanitizeMediaUrl((string) ($di['link'] ?? '')),
+                                'target' => (($di['target'] ?? '_self') === '_blank') ? '_blank' : '_self',
+                            ];
+                        }
+                    } else {
+                        $dItems = $def['items'];
+                    }
+                    $cfg['items'] = $dItems;
+                    break;
+
+                case 'bg_banner':
+                    $cfg['title'] = mb_substr(trim((string) ($rawCfg['title'] ?? $def['title'])), 0, 120);
+                    $cfg['desc'] = mb_substr(trim((string) ($rawCfg['desc'] ?? $def['desc'])), 0, 260);
+                    $cfg['bg_image'] = self::sanitizeMediaUrl((string) ($rawCfg['bg_image'] ?? ''));
+                    $bgs = (string) ($rawCfg['bg_style'] ?? $def['bg_style']);
+                    $cfg['bg_style'] = in_array($bgs, ['fixed', 'scroll'], true) ? $bgs : 'fixed';
+                    $cfg['bg_overlay'] = max(0, min(90, (int) ($rawCfg['bg_overlay'] ?? $def['bg_overlay'])));
+                    $btns = [];
+                    if (isset($rawCfg['buttons']) && is_array($rawCfg['buttons'])) {
+                        foreach ($rawCfg['buttons'] as $bt) {
+                            if (!is_array($bt) || count($btns) >= 4) {
+                                continue;
+                            }
+                            $bc = (string) ($bt['color'] ?? 'primary');
+                            $btns[] = [
+                                'title'  => mb_substr(trim((string) ($bt['title'] ?? '')), 0, 30),
+                                'icon'   => mb_substr(trim((string) ($bt['icon'] ?? '')), 0, 40),
+                                'link'   => self::sanitizeMediaUrl((string) ($bt['link'] ?? '')),
+                                'target' => (($bt['target'] ?? '_self') === '_blank') ? '_blank' : '_self',
+                                'color'  => in_array($bc, $allowedBtnColors, true) ? $bc : 'primary',
+                            ];
+                        }
+                    } else {
+                        $btns = $def['buttons'];
+                    }
+                    $cfg['buttons'] = $btns;
+                    break;
+
+                case 'title_posts':
+                    $cfg['title'] = mb_substr(trim((string) ($rawCfg['title'] ?? $def['title'])), 0, 80);
+                    $cfg['subtitle'] = mb_substr(trim((string) ($rawCfg['subtitle'] ?? $def['subtitle'])), 0, 160);
+                    $cfg['columns'] = max(1, min(4, (int) ($rawCfg['columns'] ?? $def['columns'])));
+                    $cfg['count'] = max(2, min(12, (int) ($rawCfg['count'] ?? $def['count'])));
+                    $groups = [];
+                    if (isset($rawCfg['groups']) && is_array($rawCfg['groups'])) {
+                        foreach ($rawCfg['groups'] as $gr) {
+                            if (!is_array($gr) || count($groups) >= 8) {
+                                continue;
+                            }
+                            $ob = (string) ($gr['orderby'] ?? 'date');
+                            $groups[] = [
+                                'category_slug' => mb_substr(trim((string) ($gr['category_slug'] ?? '')), 0, 80),
+                                'orderby'       => in_array($ob, $allowedOrderby, true) ? $ob : 'date',
+                                'title'         => mb_substr(trim((string) ($gr['title'] ?? '')), 0, 60),
+                            ];
+                        }
+                    }
+                    $cfg['groups'] = $groups;
                     break;
 
                 case 'coupons':
@@ -772,7 +1326,10 @@ class Db
                 case 'stats':
                     $cfg['title'] = mb_substr(trim((string) ($rawCfg['title'] ?? $def['title'])), 0, 80);
                     $cfg['bg_image'] = self::sanitizeMediaUrl((string) ($rawCfg['bg_image'] ?? ''));
+                    $sBgs = (string) ($rawCfg['bg_style'] ?? $def['bg_style']);
+                    $cfg['bg_style'] = in_array($sBgs, ['fixed', 'scroll'], true) ? $sBgs : 'fixed';
                     $cfg['bg_overlay'] = max(0, min(90, (int) ($rawCfg['bg_overlay'] ?? $def['bg_overlay'])));
+                    $cfg['animate_count'] = self::toBool($rawCfg['animate_count'] ?? $def['animate_count'], true);
                     $cfg['columns'] = max(2, min(6, (int) ($rawCfg['columns'] ?? $def['columns'])));
                     $startDate = trim((string) ($rawCfg['start_date'] ?? $def['start_date']));
                     $cfg['start_date'] = preg_match('/^\d{4}-\d{2}-\d{2}$/', $startDate) ? $startDate : $def['start_date'];
@@ -821,16 +1378,22 @@ class Db
         if (!$fresh && self::$homeLayoutCache !== null) {
             return self::$homeLayoutCache;
         }
+        if (!$fresh) {
+            $cached = self::cacheGet('wi_home_layout_clean');
+            if (is_array($cached)) {
+                return self::$homeLayoutCache = $cached;
+            }
+        }
         $settings = self::settings($fresh);
         $raw = trim((string) ($settings['home_layout_json'] ?? ''));
         if ($raw === '') {
-            return self::$homeLayoutCache = self::defaultHomeLayout();
+            $clean = self::defaultHomeLayout();
+        } else {
+            $decoded = json_decode($raw, true);
+            $clean = is_array($decoded) ? self::sanitizeHomeLayout($decoded) : self::defaultHomeLayout();
         }
-        $decoded = json_decode($raw, true);
-        if (!is_array($decoded)) {
-            return self::$homeLayoutCache = self::defaultHomeLayout();
-        }
-        return self::$homeLayoutCache = self::sanitizeHomeLayout($decoded);
+        self::cacheSet('wi_home_layout_clean', $clean, 3600);
+        return self::$homeLayoutCache = $clean;
     }
 
     public static function saveHomeLayout(array $blocks): void
@@ -839,12 +1402,14 @@ class Db
         $json = json_encode($clean, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         self::setSetting('home_layout_json', is_string($json) ? $json : '[]');
         self::$homeLayoutCache = $clean;
+        self::cacheSet('wi_home_layout_clean', $clean, 3600);
     }
 
     public static function defaultDisplaySettings(): array
     {
         return [
             // 图 7: 文章列表与缩略图
+            'default_thumb'        => '',
             'random_thumbs'        => [],
             'thumb_fit'            => 'cover',
             'thumb_position'       => 'center center',
@@ -859,6 +1424,7 @@ class Db
             'list_show_meta_bar'   => true,
             'meta_show_date'       => true,
             'meta_show_likes'      => false,
+            'meta_show_favs'       => false,
             'meta_show_views'      => true,
             'meta_show_comments'   => true,
             'meta_show_reading'    => false,
@@ -868,11 +1434,13 @@ class Db
             'post_style'           => 'standard',
             'post_tab_layout'      => false,
             'video_logo'           => '',
+            'post_faq_items'       => [],
             'show_breadcrumb'      => true,
             'top_show_date'        => true,
             'top_show_cat'         => true,
             'top_show_views'       => true,
             'top_show_likes'       => false,
+            'top_show_favs'        => false,
             'top_show_reading'     => true,
             'top_show_comments'    => true,
             'show_top_media'       => true,
@@ -881,8 +1449,10 @@ class Db
             'show_bottom_tags'     => true,
             'show_bottom_author'   => false,
             'btn_share'            => true,
+            'btn_poster'           => true,
             'btn_copy'             => true,
             'btn_like'             => true,
+            'btn_fav'              => true,
             'show_prev_next'       => true,
             'related_count'        => 4,
         ];
@@ -892,6 +1462,10 @@ class Db
     {
         $def = self::defaultDisplaySettings();
         $out = $def;
+
+        if (array_key_exists('default_thumb', $cfg)) {
+            $out['default_thumb'] = self::sanitizeMediaUrl((string) $cfg['default_thumb']);
+        }
 
         // random_thumbs
         $thumbs = [];
@@ -931,9 +1505,25 @@ class Db
         $out['pagination_mode'] = in_array($pagMode, ['pagination', 'loadmore', 'infinite'], true) ? $pagMode : 'pagination';
 
         $postStyle = (string) ($cfg['post_style'] ?? $def['post_style']);
-        $out['post_style'] = in_array($postStyle, ['standard', 'centered', 'resource_top'], true) ? $postStyle : 'standard';
+        $out['post_style'] = in_array($postStyle, ['standard', 'centered', 'resource_top', 'hero'], true) ? $postStyle : 'standard';
 
         $out['video_logo'] = self::sanitizeMediaUrl((string) ($cfg['video_logo'] ?? ''));
+
+        $faqItems = [];
+        if (isset($cfg['post_faq_items']) && is_array($cfg['post_faq_items'])) {
+            foreach ($cfg['post_faq_items'] as $fq) {
+                if (!is_array($fq) || count($faqItems) >= 20) {
+                    continue;
+                }
+                $fqTitle = mb_substr(trim((string) ($fq['title'] ?? '')), 0, 140);
+                $fqDesc = mb_substr(trim((string) ($fq['desc'] ?? '')), 0, 1000);
+                if ($fqTitle === '' && $fqDesc === '') {
+                    continue;
+                }
+                $faqItems[] = ['title' => $fqTitle, 'desc' => $fqDesc];
+            }
+        }
+        $out['post_faq_items'] = $faqItems;
 
         $copyrightRaw = array_key_exists('copyright_text', $cfg) ? (string) $cfg['copyright_text'] : (string) $def['copyright_text'];
         $out['copyright_text'] = mb_substr(trim($copyrightRaw), 0, 1000);
@@ -943,12 +1533,12 @@ class Db
         $boolKeys = [
             'auto_first_image', 'disable_upload_crop',
             'list_show_cat', 'list_show_excerpt', 'list_show_badge', 'list_show_meta_bar',
-            'meta_show_date', 'meta_show_likes', 'meta_show_views', 'meta_show_comments', 'meta_show_reading',
+            'meta_show_date', 'meta_show_likes', 'meta_show_favs', 'meta_show_views', 'meta_show_comments', 'meta_show_reading',
             'post_tab_layout', 'show_breadcrumb',
-            'top_show_date', 'top_show_cat', 'top_show_views', 'top_show_likes', 'top_show_reading', 'top_show_comments',
+            'top_show_date', 'top_show_cat', 'top_show_views', 'top_show_likes', 'top_show_favs', 'top_show_reading', 'top_show_comments',
             'show_top_media', 'show_sidebar_toc',
             'show_bottom_tags', 'show_bottom_author',
-            'btn_share', 'btn_copy', 'btn_like', 'show_prev_next',
+            'btn_share', 'btn_poster', 'btn_copy', 'btn_like', 'btn_fav', 'show_prev_next',
         ];
         foreach ($boolKeys as $k) {
             if (array_key_exists($k, $cfg)) {
@@ -964,16 +1554,22 @@ class Db
         if (!$fresh && self::$displaySettingsCache !== null) {
             return self::$displaySettingsCache;
         }
+        if (!$fresh) {
+            $cached = self::cacheGet('wi_display_clean');
+            if (is_array($cached)) {
+                return self::$displaySettingsCache = $cached;
+            }
+        }
         $settings = self::settings($fresh);
         $raw = trim((string) ($settings['display_settings_json'] ?? ''));
         if ($raw === '') {
-            return self::$displaySettingsCache = self::defaultDisplaySettings();
+            $clean = self::defaultDisplaySettings();
+        } else {
+            $decoded = json_decode($raw, true);
+            $clean = is_array($decoded) ? self::sanitizeDisplaySettings($decoded) : self::defaultDisplaySettings();
         }
-        $decoded = json_decode($raw, true);
-        if (!is_array($decoded)) {
-            return self::$displaySettingsCache = self::defaultDisplaySettings();
-        }
-        return self::$displaySettingsCache = self::sanitizeDisplaySettings($decoded);
+        self::cacheSet('wi_display_clean', $clean, 3600);
+        return self::$displaySettingsCache = $clean;
     }
 
     public static function saveDisplaySettings(array $cfg): void
@@ -982,6 +1578,402 @@ class Db
         $json = json_encode($clean, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         self::setSetting('display_settings_json', is_string($json) ? $json : '{}');
         self::$displaySettingsCache = $clean;
+        self::cacheSet('wi_display_clean', $clean, 3600);
+    }
+
+    /* ---------------------------------------------------------------------
+     * 文章侧边栏小工具（sidebar_widgets_json）与可视化自定义器草稿
+     * ------------------------------------------------------------------- */
+
+    public static function defaultSidebarWidgetConfig(string $type): array
+    {
+        switch ($type) {
+            case 'sidebar_toc':
+                return [
+                    'title'     => '文章目录',
+                    'max_depth' => 3,
+                    'sticky'    => true,
+                ];
+            case 'sidebar_author':
+                return [
+                    'title'         => '作者信息',
+                    'bio'           => '',
+                    'show_posts'    => true,
+                    'show_comments' => true,
+                    'show_favs'     => true,
+                    'show_more_btn' => true,
+                ];
+            case 'sidebar_posts':
+                return [
+                    'title'         => '相关文章',
+                    'category_slug' => '',
+                    'orderby'       => 'date',
+                    'count'         => 6,
+                    'show_thumb'    => true,
+                ];
+            case 'sidebar_ranking':
+                return [
+                    'title'       => '热门排行',
+                    'orderby'     => 'views',
+                    'count'       => 6,
+                    'show_metric' => true,
+                ];
+            case 'sidebar_search':
+                return [
+                    'title'           => '站内搜索',
+                    'placeholder'     => '输入关键词搜索…',
+                    'show_cat_select' => false,
+                ];
+            case 'sidebar_recent_comments':
+                return [
+                    'title'          => '最新评论',
+                    'count'          => 5,
+                    'exclude_author' => false,
+                ];
+            case 'sidebar_categories':
+                return [
+                    'title'           => '内容分类',
+                    'limit'           => 10,
+                    'show_count'      => true,
+                    'only_with_posts' => true,
+                ];
+            case 'sidebar_tag_cloud':
+                return [
+                    'title'   => '热门标签',
+                    'limit'   => 20,
+                    'orderby' => 'count',
+                ];
+            case 'sidebar_custom_html':
+                return [
+                    'title'     => '',
+                    'html'      => '',
+                    'card_wrap' => true,
+                ];
+            default:
+                return [];
+        }
+    }
+
+    public static function defaultSidebarWidgets(): array
+    {
+        $postsCfg = self::defaultSidebarWidgetConfig('sidebar_posts');
+        $postsCfg['title'] = '同分类推荐';
+        $postsCfg['count'] = 5;
+
+        $rankCfg = self::defaultSidebarWidgetConfig('sidebar_ranking');
+        $rankCfg['title'] = '热门阅读榜';
+
+        return [
+            ['id' => 'sb-toc-1', 'type' => 'sidebar_toc', 'enabled' => true, 'config' => self::defaultSidebarWidgetConfig('sidebar_toc')],
+            ['id' => 'sb-author-1', 'type' => 'sidebar_author', 'enabled' => true, 'config' => self::defaultSidebarWidgetConfig('sidebar_author')],
+            ['id' => 'sb-posts-1', 'type' => 'sidebar_posts', 'enabled' => true, 'config' => $postsCfg],
+            ['id' => 'sb-cats-1', 'type' => 'sidebar_categories', 'enabled' => true, 'config' => self::defaultSidebarWidgetConfig('sidebar_categories')],
+            ['id' => 'sb-rank-1', 'type' => 'sidebar_ranking', 'enabled' => false, 'config' => $rankCfg],
+        ];
+    }
+
+    public static function sanitizeSidebarWidgets(array $widgets): array
+    {
+        $allowedTypes = [
+            'sidebar_toc', 'sidebar_author', 'sidebar_posts', 'sidebar_ranking',
+            'sidebar_search', 'sidebar_recent_comments', 'sidebar_categories',
+            'sidebar_tag_cloud', 'sidebar_custom_html',
+        ];
+        $usedIds = [];
+        $out = [];
+
+        foreach ($widgets as $idx => $widget) {
+            if (count($out) >= 20 || !is_array($widget)) {
+                continue;
+            }
+            $type = (string) ($widget['type'] ?? '');
+            if (!in_array($type, $allowedTypes, true)) {
+                continue;
+            }
+
+            $rawId = preg_replace('/[^a-zA-Z0-9_\-]/', '', (string) ($widget['id'] ?? ''));
+            if ($rawId === '') {
+                $rawId = str_replace('_', '-', $type) . '-' . ($idx + 1);
+            }
+            $rawId = substr($rawId, 0, 40);
+            $id = $rawId;
+            $n = 2;
+            while (isset($usedIds[$id])) {
+                $id = substr($rawId, 0, 35) . '-' . $n++;
+            }
+            $usedIds[$id] = true;
+
+            $enabled = self::toBool($widget['enabled'] ?? true, true);
+            $rawCfg = isset($widget['config']) && is_array($widget['config']) ? $widget['config'] : [];
+            $def = self::defaultSidebarWidgetConfig($type);
+            $cfg = $def;
+
+            switch ($type) {
+                case 'sidebar_toc':
+                    $cfg['title'] = mb_substr(trim((string) ($rawCfg['title'] ?? $def['title'])), 0, 40);
+                    $md = (int) ($rawCfg['max_depth'] ?? $def['max_depth']);
+                    $cfg['max_depth'] = ($md === 2) ? 2 : 3;
+                    $cfg['sticky'] = self::toBool($rawCfg['sticky'] ?? $def['sticky'], true);
+                    break;
+                case 'sidebar_author':
+                    $cfg['title'] = mb_substr(trim((string) ($rawCfg['title'] ?? $def['title'])), 0, 40);
+                    $cfg['bio'] = mb_substr(trim((string) ($rawCfg['bio'] ?? '')), 0, 200);
+                    $cfg['show_posts'] = self::toBool($rawCfg['show_posts'] ?? true, true);
+                    $cfg['show_comments'] = self::toBool($rawCfg['show_comments'] ?? true, true);
+                    $cfg['show_favs'] = self::toBool($rawCfg['show_favs'] ?? true, true);
+                    $cfg['show_more_btn'] = self::toBool($rawCfg['show_more_btn'] ?? true, true);
+                    break;
+                case 'sidebar_posts':
+                    $cfg['title'] = mb_substr(trim((string) ($rawCfg['title'] ?? $def['title'])), 0, 40);
+                    $cfg['category_slug'] = mb_substr(trim((string) ($rawCfg['category_slug'] ?? '')), 0, 80);
+                    $ob = (string) ($rawCfg['orderby'] ?? $def['orderby']);
+                    $cfg['orderby'] = in_array($ob, ['date', 'rand', 'modified', 'title', 'cid'], true) ? $ob : 'date';
+                    $cfg['count'] = max(1, min(12, (int) ($rawCfg['count'] ?? $def['count'])));
+                    $cfg['show_thumb'] = self::toBool($rawCfg['show_thumb'] ?? true, true);
+                    break;
+                case 'sidebar_ranking':
+                    $cfg['title'] = mb_substr(trim((string) ($rawCfg['title'] ?? $def['title'])), 0, 40);
+                    $ob = (string) ($rawCfg['orderby'] ?? $def['orderby']);
+                    $cfg['orderby'] = in_array($ob, ['views', 'likes', 'favs', 'comments'], true) ? $ob : 'views';
+                    $cfg['count'] = max(1, min(12, (int) ($rawCfg['count'] ?? $def['count'])));
+                    $cfg['show_metric'] = self::toBool($rawCfg['show_metric'] ?? true, true);
+                    break;
+                case 'sidebar_search':
+                    $cfg['title'] = mb_substr(trim((string) ($rawCfg['title'] ?? $def['title'])), 0, 40);
+                    $cfg['placeholder'] = mb_substr(trim((string) ($rawCfg['placeholder'] ?? $def['placeholder'])), 0, 80);
+                    $cfg['show_cat_select'] = self::toBool($rawCfg['show_cat_select'] ?? false, false);
+                    break;
+                case 'sidebar_recent_comments':
+                    $cfg['title'] = mb_substr(trim((string) ($rawCfg['title'] ?? $def['title'])), 0, 40);
+                    $cfg['count'] = max(1, min(12, (int) ($rawCfg['count'] ?? $def['count'])));
+                    $cfg['exclude_author'] = self::toBool($rawCfg['exclude_author'] ?? false, false);
+                    break;
+                case 'sidebar_categories':
+                    $cfg['title'] = mb_substr(trim((string) ($rawCfg['title'] ?? $def['title'])), 0, 40);
+                    $cfg['limit'] = max(3, min(30, (int) ($rawCfg['limit'] ?? $def['limit'])));
+                    $cfg['show_count'] = self::toBool($rawCfg['show_count'] ?? true, true);
+                    $cfg['only_with_posts'] = self::toBool($rawCfg['only_with_posts'] ?? true, true);
+                    break;
+                case 'sidebar_tag_cloud':
+                    $cfg['title'] = mb_substr(trim((string) ($rawCfg['title'] ?? $def['title'])), 0, 40);
+                    $cfg['limit'] = max(5, min(50, (int) ($rawCfg['limit'] ?? $def['limit'])));
+                    $ob = (string) ($rawCfg['orderby'] ?? $def['orderby']);
+                    $cfg['orderby'] = $ob === 'name' ? 'name' : 'count';
+                    break;
+                case 'sidebar_custom_html':
+                    $cfg['title'] = mb_substr(trim((string) ($rawCfg['title'] ?? '')), 0, 60);
+                    $cfg['html'] = substr((string) ($rawCfg['html'] ?? ''), 0, 20480);
+                    $cfg['card_wrap'] = self::toBool($rawCfg['card_wrap'] ?? true, true);
+                    break;
+            }
+
+            $out[] = [
+                'id'      => $id,
+                'type'    => $type,
+                'enabled' => $enabled,
+                'config'  => $cfg,
+            ];
+        }
+
+        return $out;
+    }
+
+    public static function sidebarWidgets(bool $fresh = false): array
+    {
+        if (!$fresh && self::$sidebarWidgetsCache !== null) {
+            return self::$sidebarWidgetsCache;
+        }
+        if (!$fresh) {
+            $cached = self::cacheGet('wi_sidebar_widgets_clean');
+            if (is_array($cached)) {
+                return self::$sidebarWidgetsCache = $cached;
+            }
+        }
+        $settings = self::settings($fresh);
+        $raw = trim((string) ($settings['sidebar_widgets_json'] ?? ''));
+        if ($raw === '') {
+            $clean = self::defaultSidebarWidgets();
+        } else {
+            $decoded = json_decode($raw, true);
+            $clean = is_array($decoded) ? self::sanitizeSidebarWidgets($decoded) : self::defaultSidebarWidgets();
+        }
+        self::cacheSet('wi_sidebar_widgets_clean', $clean, 3600);
+        return self::$sidebarWidgetsCache = $clean;
+    }
+
+    public static function saveSidebarWidgets(array $widgets): void
+    {
+        $clean = self::sanitizeSidebarWidgets($widgets);
+        $json = json_encode($clean, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        self::setSetting('sidebar_widgets_json', is_string($json) ? $json : '[]');
+        self::$sidebarWidgetsCache = $clean;
+        self::cacheSet('wi_sidebar_widgets_clean', $clean, 3600);
+    }
+
+    public static function homeLayoutDraft(): ?array
+    {
+        $raw = trim((string) self::setting('home_layout_draft_json', ''));
+        if ($raw === '') {
+            return null;
+        }
+        $dec = json_decode($raw, true);
+        return is_array($dec) ? self::sanitizeHomeLayout($dec) : null;
+    }
+
+    public static function sidebarWidgetsDraft(): ?array
+    {
+        $raw = trim((string) self::setting('sidebar_widgets_draft_json', ''));
+        if ($raw === '') {
+            return null;
+        }
+        $dec = json_decode($raw, true);
+        return is_array($dec) ? self::sanitizeSidebarWidgets($dec) : null;
+    }
+
+    public static function customCssDraft(): ?string
+    {
+        $meta = self::customizerDraftMeta();
+        if (empty($meta) || empty($meta['has_css'])) {
+            return null;
+        }
+        return (string) self::setting('custom_css_draft', '');
+    }
+
+    public static function customizerDraftMeta(): array
+    {
+        $raw = trim((string) self::setting('customizer_draft_meta', ''));
+        if ($raw === '') {
+            return [];
+        }
+        $dec = json_decode($raw, true);
+        return is_array($dec) ? $dec : [];
+    }
+
+    public static function hasCustomizerDraft(): bool
+    {
+        $meta = self::customizerDraftMeta();
+        return !empty($meta['updated']);
+    }
+
+    public static function saveCustomizerDraft(array $payload, int $uid = 0): array
+    {
+        $meta = self::customizerDraftMeta();
+        $meta['updated'] = self::now();
+        $meta['uid'] = $uid;
+
+        if (isset($payload['home_layout']) && is_array($payload['home_layout'])) {
+            $cleanHome = self::sanitizeHomeLayout($payload['home_layout']);
+            self::setSetting('home_layout_draft_json', (string) json_encode($cleanHome, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+        }
+        if (isset($payload['sidebar_widgets']) && is_array($payload['sidebar_widgets'])) {
+            $cleanSide = self::sanitizeSidebarWidgets($payload['sidebar_widgets']);
+            self::setSetting('sidebar_widgets_draft_json', (string) json_encode($cleanSide, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+        }
+        if (array_key_exists('custom_css', $payload)) {
+            $css = str_ireplace('</style', '<\/style', substr((string) $payload['custom_css'], 0, 51200));
+            self::setSetting('custom_css_draft', $css);
+            $meta['has_css'] = true;
+        }
+        if (isset($payload['identity']) && is_array($payload['identity'])) {
+            $idData = $payload['identity'];
+            $cleanId = isset($meta['identity']) && is_array($meta['identity']) ? $meta['identity'] : [];
+            if (array_key_exists('title', $idData)) {
+                $cleanId['title'] = mb_substr(trim((string) $idData['title']), 0, 120);
+            }
+            if (array_key_exists('description', $idData)) {
+                $cleanId['description'] = mb_substr(trim((string) $idData['description']), 0, 300);
+            }
+            if (array_key_exists('primary_color', $idData)) {
+                $pc = trim((string) $idData['primary_color']);
+                $cleanId['primary_color'] = preg_match('/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/', $pc) ? strtolower($pc) : '';
+            }
+            if (array_key_exists('default_color_mode', $idData)) {
+                $cm = trim((string) $idData['default_color_mode']);
+                $cleanId['default_color_mode'] = in_array($cm, ['light', 'dark', 'auto'], true) ? $cm : 'auto';
+            }
+            if (array_key_exists('site_width_ratio', $idData)) {
+                $wr = (int) $idData['site_width_ratio'];
+                $cleanId['site_width_ratio'] = in_array($wr, self::WIDTH_RATIOS, true) ? $wr : 75;
+            }
+            $meta['identity'] = $cleanId;
+        }
+
+        self::setSetting('customizer_draft_meta', (string) json_encode($meta, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+        return $meta;
+    }
+
+    public static function publishCustomizerDraft(?array $payload = null, int $uid = 0): array
+    {
+        if (is_array($payload) && !empty($payload)) {
+            self::saveCustomizerDraft($payload, $uid);
+        }
+
+        $draftHome = self::homeLayoutDraft();
+        if (is_array($draftHome)) {
+            self::saveHomeLayout($draftHome);
+        }
+        $draftSide = self::sidebarWidgetsDraft();
+        if (is_array($draftSide)) {
+            self::saveSidebarWidgets($draftSide);
+        }
+
+        $optPatch = [];
+        $draftCss = self::customCssDraft();
+        if ($draftCss !== null) {
+            $optPatch['site_web_css'] = $draftCss;
+        }
+
+        $meta = self::customizerDraftMeta();
+        if (!empty($meta['identity']) && is_array($meta['identity'])) {
+            $id = $meta['identity'];
+            if (isset($id['title']) && trim((string) $id['title']) !== '') {
+                self::db()->query(
+                    self::db()->update('table.options')
+                        ->rows(['value' => (string) $id['title']])
+                        ->where('name = ?', 'title')
+                        ->where('user = ?', 0)
+                );
+            }
+            if (array_key_exists('description', $id)) {
+                self::db()->query(
+                    self::db()->update('table.options')
+                        ->rows(['value' => (string) $id['description']])
+                        ->where('name = ?', 'description')
+                        ->where('user = ?', 0)
+                );
+            }
+            if (array_key_exists('primary_color', $id)) {
+                $optPatch['primary_color'] = (string) $id['primary_color'];
+            }
+            if (array_key_exists('default_color_mode', $id)) {
+                $optPatch['default_color_mode'] = (string) $id['default_color_mode'];
+            }
+            if (array_key_exists('site_width_ratio', $id)) {
+                $optPatch['site_width_ratio'] = (int) $id['site_width_ratio'];
+            }
+        }
+
+        if (!empty($optPatch)) {
+            self::saveThemeOptions($optPatch);
+        }
+
+        self::discardCustomizerDraft();
+        $finalHome = self::homeLayout(true);
+        $finalSide = self::sidebarWidgets(true);
+        return [
+            'home_layout'     => $finalHome,
+            'sidebar_widgets' => $finalSide,
+            'home_count'      => count($finalHome),
+            'sidebar_count'   => count($finalSide),
+        ];
+    }
+
+    public static function discardCustomizerDraft(): void
+    {
+        self::setSetting('home_layout_draft_json', '');
+        self::setSetting('sidebar_widgets_draft_json', '');
+        self::setSetting('custom_css_draft', '');
+        self::setSetting('customizer_draft_meta', '');
     }
 
     /* ---------------------------------------------------------------------
@@ -1307,7 +2299,7 @@ class Db
             $rows = self::db()->fetchAll($select->order('priority', TypechoDb::SORT_DESC)->order('id', TypechoDb::SORT_DESC)) ?: [];
             if ($enabledOnly) {
                 self::$enabledPopupsCache = $rows;
-                self::cacheSet('wi_popups_enabled', $rows, 300);
+                self::cacheSet('wi_popups_enabled', $rows, 3600);
             }
             return $rows;
         } catch (\Throwable $e) {
@@ -1335,11 +2327,16 @@ class Db
         if ($id > 0) {
             $data['updated'] = $now;
             $db->query($db->update('table.wi_popups')->rows($data)->where('id = ?', $id));
+            self::cacheFlush('wi_popups_enabled');
+            self::cacheFlush('site_front_bundle_');
             return $id;
         }
         $data['created'] = $now;
         $data['updated'] = $now;
-        return (int) $db->query($db->insert('table.wi_popups')->rows($data));
+        $newId = (int) $db->query($db->insert('table.wi_popups')->rows($data));
+        self::cacheFlush('wi_popups_enabled');
+        self::cacheFlush('site_front_bundle_');
+        return $newId;
     }
 
     public static function deletePopup(int $id): void
@@ -1347,6 +2344,8 @@ class Db
         $db = self::db();
         self::$enabledPopupsCache = null;
         $db->query($db->delete('table.wi_popups')->where('id = ?', $id));
+        self::cacheFlush('wi_popups_enabled');
+        self::cacheFlush('site_front_bundle_');
     }
 
     /**
@@ -1388,15 +2387,21 @@ class Db
     }
 
     /* ---------------------------------------------------------------------
-     * 菜单
+     * 菜单（支持 5 个位置：main / footer / footer_about / mobile_bar / rollbar）
      * ------------------------------------------------------------------- */
+
+    public static function normalizeMenuLocation(string $location): string
+    {
+        $loc = strtolower(trim($location));
+        return in_array($loc, self::MENU_LOCATIONS, true) ? $loc : 'main';
+    }
 
     public static function menus(?string $location = null, bool $enabledOnly = false): array
     {
         try {
             $select = self::db()->select()->from('table.wi_menus');
             if ($location !== null) {
-                $select->where('location = ?', $location);
+                $select->where('location = ?', self::normalizeMenuLocation($location));
             }
             if ($enabledOnly) {
                 $select->where('enabled = ?', 1);
@@ -1421,16 +2426,23 @@ class Db
 
     public static function saveMenu(array $data, int $id = 0): int
     {
+        self::ensureTables();
         $db = self::db();
         $now = self::now();
+        if (isset($data['location'])) {
+            $data['location'] = self::normalizeMenuLocation((string) $data['location']);
+        }
         if ($id > 0) {
             $data['updated'] = $now;
             $db->query($db->update('table.wi_menus')->rows($data)->where('id = ?', $id));
+            self::cacheFlush('menu_');
             return $id;
         }
         $data['created'] = $now;
         $data['updated'] = $now;
-        return (int) $db->query($db->insert('table.wi_menus')->rows($data));
+        $newId = (int) $db->query($db->insert('table.wi_menus')->rows($data));
+        self::cacheFlush('menu_');
+        return $newId;
     }
 
     public static function deleteMenu(int $id): void
@@ -1468,7 +2480,8 @@ class Db
      */
     public static function saveMenuStructure(string $location, array $nodes): array
     {
-        $location = $location === 'footer' ? 'footer' : 'main';
+        self::ensureTables();
+        $location = self::normalizeMenuLocation($location);
         $existingRows = self::menus($location, false);
         $existingById = [];
         foreach ($existingRows as $row) {
@@ -1556,6 +2569,15 @@ class Db
                 if (array_key_exists('icon', $raw)) {
                     $row['icon'] = mb_substr(trim((string) $raw['icon']), 0, 40);
                 }
+                if (array_key_exists('badge', $raw)) {
+                    $row['badge'] = mb_substr(trim((string) $raw['badge']), 0, 24);
+                }
+                if (array_key_exists('badge_color', $raw)) {
+                    $bc = trim((string) $raw['badge_color']);
+                    if ($bc === '' || in_array($bc, ['primary', 'danger', 'success', 'warning', 'info'], true) || preg_match('/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/', $bc)) {
+                        $row['badge_color'] = $bc;
+                    }
+                }
                 if (array_key_exists('target', $raw)) {
                     $row['target'] = $raw['target'] === '_blank' ? '_blank' : '_self';
                 }
@@ -1584,7 +2606,8 @@ class Db
      */
     public static function importDefaultMenus(string $location = 'main'): int
     {
-        $location = $location === 'footer' ? 'footer' : 'main';
+        self::ensureTables();
+        $location = self::normalizeMenuLocation($location);
         $db = self::db();
         $existing = self::menus($location, false);
         $maxSort = 0;
@@ -1631,6 +2654,40 @@ class Db
         $pageBySlug = [];
         foreach ($pages as $page) {
             $pageBySlug[strtolower((string) $page['slug'])] = $page;
+        }
+
+        if ($location === 'footer_about') {
+            if (isset($pageBySlug['about'])) {
+                $addItem(['title' => $pageBySlug['about']['title'], 'type' => 'page', 'target_id' => (int) $pageBySlug['about']['cid'], 'icon' => 'svg:user']);
+            } else {
+                $addItem(['title' => '关于本站', 'type' => 'custom', 'url' => '/about.html', 'icon' => 'svg:user']);
+            }
+            if (isset($pageBySlug['privacy-policy'])) {
+                $addItem(['title' => $pageBySlug['privacy-policy']['title'], 'type' => 'page', 'target_id' => (int) $pageBySlug['privacy-policy']['cid'], 'icon' => 'svg:shield']);
+            } else {
+                $addItem(['title' => '隐私政策', 'type' => 'custom', 'url' => '/privacy-policy.html', 'icon' => 'svg:shield']);
+            }
+            $addItem(['title' => '友情链接', 'type' => 'custom', 'url' => '/links.html', 'icon' => 'svg:link']);
+            self::cacheFlush('menu_');
+            return $inserted;
+        }
+
+        if ($location === 'mobile_bar') {
+            $addItem(['title' => '首页', 'type' => 'home', 'icon' => 'svg:home']);
+            $addItem(['title' => '归档', 'type' => 'func', 'url' => '/archives.html', 'icon' => 'svg:archive']);
+            $addItem(['title' => '标签', 'type' => 'func', 'url' => '/tags.html', 'icon' => 'svg:tag']);
+            $addItem(['title' => '友链', 'type' => 'func', 'url' => '/links.html', 'icon' => 'svg:link']);
+            self::cacheFlush('menu_');
+            return $inserted;
+        }
+
+        if ($location === 'rollbar') {
+            $addItem(['title' => '首页', 'type' => 'home', 'icon' => 'svg:home']);
+            $addItem(['title' => '归档', 'type' => 'func', 'url' => '/archives.html', 'icon' => 'svg:archive']);
+            $addItem(['title' => '友链', 'type' => 'func', 'url' => '/links.html', 'icon' => 'svg:link']);
+            $addItem(['title' => 'RSS', 'type' => 'func', 'url' => '/feed/', 'icon' => 'svg:rss', 'target' => '_blank']);
+            self::cacheFlush('menu_');
+            return $inserted;
         }
 
         if ($location === 'footer') {
@@ -1723,7 +2780,7 @@ class Db
      */
     public static function clearMenusByLocation(string $location): int
     {
-        $location = $location === 'footer' ? 'footer' : 'main';
+        $location = self::normalizeMenuLocation($location);
         $db = self::db();
         $deleted = (int) $db->query($db->delete('table.wi_menus')->where('location = ?', $location));
         self::cacheFlush('menu_');
@@ -1731,29 +2788,46 @@ class Db
     }
 
     /**
-     * 前台菜单树（支持最多 3 级递归、防环路、可见性过滤与批量 URL 解析 + 300s 缓存）
+     * 前台菜单树（支持 5 个位置、最多 3 级递归、防环路、可见性过滤、badge 字段与按需缓存）
      */
     public static function menuTree(string $location, bool $loggedIn): array
     {
-        $cacheKey = 'menu_tree_' . ($location === 'footer' ? 'footer' : 'main') . '_' . ($loggedIn ? '1' : '0');
+        $loc = self::normalizeMenuLocation($location);
+        $cacheKey = 'menu_tree_' . $loc . '_' . ($loggedIn ? '1' : '0');
         if (isset(self::$menuTreeCache[$cacheKey])) {
             return self::$menuTreeCache[$cacheKey];
         }
-        $cached = self::cacheGet($cacheKey);
-        if (is_array($cached)) {
-            return self::$menuTreeCache[$cacheKey] = $cached;
+
+        $useCache = true;
+        try {
+            $opts = self::themeOptions();
+            if (array_key_exists('opt_menu_cache', $opts)) {
+                $useCache = !empty($opts['opt_menu_cache']);
+            }
+        } catch (\Throwable $e) {
         }
 
-        $items = self::menus($location, true);
+        if ($useCache) {
+            $cached = self::cacheGet($cacheKey);
+            if (is_array($cached)) {
+                return self::$menuTreeCache[$cacheKey] = $cached;
+            }
+        }
+
+        $items = self::menus($loc, true);
         if (empty($items)) {
             self::$menuTreeCache[$cacheKey] = [];
-            self::cacheSet($cacheKey, [], 300);
+            if ($useCache) {
+                self::cacheSet($cacheKey, [], 3600);
+            }
             return [];
         }
 
-        // 批量预取 category / page / post 目标记录，彻底消除 menuUrl() N+1 查询
+        // 批量预取 category / tag / page / post / series 目标记录，彻底消除 menuUrl() N+1 查询
         $catIds = [];
+        $tagIds = [];
         $contentIds = [];
+        $seriesIds = [];
         $byParent = [];
         foreach ($items as $item) {
             $vis = $item['visibility'] ?: 'all';
@@ -1767,8 +2841,12 @@ class Db
             if ($tid > 0) {
                 if ($item['type'] === 'category') {
                     $catIds[$tid] = $tid;
+                } elseif ($item['type'] === 'tag') {
+                    $tagIds[$tid] = $tid;
                 } elseif ($item['type'] === 'page' || $item['type'] === 'post') {
                     $contentIds[$tid] = $tid;
+                } elseif ($item['type'] === 'series') {
+                    $seriesIds[$tid] = $tid;
                 }
             }
             $byParent[(int) $item['parent_id']][] = $item;
@@ -1789,6 +2867,21 @@ class Db
             }
         }
 
+        $tagRows = [];
+        if (!empty($tagIds)) {
+            try {
+                $rows = self::db()->fetchAll(
+                    self::db()->select('mid', 'slug')->from('table.metas')
+                        ->where('type = ?', 'tag')
+                        ->where('mid IN ?', array_values($tagIds))
+                ) ?: [];
+                foreach ($rows as $r) {
+                    $tagRows[(int) $r['mid']] = $r;
+                }
+            } catch (\Throwable $e) {
+            }
+        }
+
         $contentRows = [];
         if (!empty($contentIds)) {
             try {
@@ -1803,8 +2896,18 @@ class Db
             }
         }
 
+        $seriesFirstPost = [];
+        if (!empty($seriesIds)) {
+            foreach (array_values($seriesIds) as $sid) {
+                $sPosts = self::seriesPosts((int) $sid);
+                if (!empty($sPosts)) {
+                    $seriesFirstPost[(int) $sid] = $sPosts[0];
+                }
+            }
+        }
+
         $options = Options::alloc();
-        $resolveUrl = static function (array $item) use ($options, $catRows, $contentRows): string {
+        $resolveUrl = static function (array $item) use ($options, $catRows, $tagRows, $contentRows, $seriesFirstPost): string {
             try {
                 $tid = (int) ($item['target_id'] ?? 0);
                 switch ($item['type']) {
@@ -1814,6 +2917,10 @@ class Db
                         return isset($catRows[$tid])
                             ? (string) Router::url('category', ['slug' => $catRows[$tid]['slug']])
                             : '#';
+                    case 'tag':
+                        return isset($tagRows[$tid])
+                            ? (string) Router::url('tag', ['slug' => $tagRows[$tid]['slug']])
+                            : '#';
                     case 'page':
                         return (isset($contentRows[$tid]) && $contentRows[$tid]['type'] === 'page')
                             ? (string) Router::url('page', $contentRows[$tid])
@@ -1822,9 +2929,22 @@ class Db
                         return (isset($contentRows[$tid]) && $contentRows[$tid]['type'] === 'post')
                             ? (string) Router::url('post', $contentRows[$tid])
                             : '#';
+                    case 'series':
+                        if (isset($seriesFirstPost[$tid])) {
+                            return (string) Router::url('post', $seriesFirstPost[$tid]);
+                        }
+                        $u = trim((string) ($item['url'] ?? ''));
+                        return $u !== '' ? (string) Common::safeUrl($u) : '#';
+                    case 'func':
                     default:
                         $url = trim((string) ($item['url'] ?? ''));
-                        return $url === '' ? '#' : (string) Common::safeUrl($url);
+                        if ($url === '' || $url === '#') {
+                            return '#';
+                        }
+                        if (strpos($url, '/') === 0 && strpos($url, '//') !== 0) {
+                            return Common::url(ltrim($url, '/'), (string) $options->siteUrl);
+                        }
+                        return (string) Common::safeUrl($url);
                 }
             } catch (\Throwable $e) {
                 return '#';
@@ -1845,6 +2965,8 @@ class Db
                 $nextVisited = $visited;
                 $nextVisited[$id] = true;
                 $item['url'] = $resolveUrl($item);
+                $item['badge'] = (string) ($item['badge'] ?? '');
+                $item['badge_color'] = (string) ($item['badge_color'] ?? '');
                 $item['depth'] = $depth;
                 $item['children'] = $depth < 3 ? $build($id, $depth + 1, $nextVisited) : [];
                 $nodes[] = $item;
@@ -1854,7 +2976,9 @@ class Db
 
         $tree = $build(0, 1, []);
         self::$menuTreeCache[$cacheKey] = $tree;
-        self::cacheSet($cacheKey, $tree, 300);
+        if ($useCache) {
+            self::cacheSet($cacheKey, $tree, 3600);
+        }
         return $tree;
     }
 
@@ -1871,6 +2995,12 @@ class Db
                             ->where('mid = ?', (int) $item['target_id'])->where('type = ?', 'category')->limit(1)
                     );
                     return $row ? (string) Router::url('category', ['slug' => $row['slug']]) : '#';
+                case 'tag':
+                    $row = self::db()->fetchRow(
+                        self::db()->select('mid', 'slug')->from('table.metas')
+                            ->where('mid = ?', (int) $item['target_id'])->where('type = ?', 'tag')->limit(1)
+                    );
+                    return $row ? (string) Router::url('tag', ['slug' => $row['slug']]) : '#';
                 case 'page':
                     $row = self::db()->fetchRow(
                         self::db()->select()->from('table.contents')
@@ -1883,9 +3013,23 @@ class Db
                             ->where('cid = ?', (int) $item['target_id'])->where('type = ?', 'post')->limit(1)
                     );
                     return $row ? (string) Router::url('post', $row) : '#';
+                case 'series':
+                    $sPosts = self::seriesPosts((int) $item['target_id']);
+                    if (!empty($sPosts)) {
+                        return (string) Router::url('post', $sPosts[0]);
+                    }
+                    $su = trim((string) ($item['url'] ?? ''));
+                    return $su !== '' ? (string) Common::safeUrl($su) : '#';
+                case 'func':
                 default:
                     $url = trim((string) ($item['url'] ?? ''));
-                    return $url === '' ? '#' : (string) Common::safeUrl($url);
+                    if ($url === '' || $url === '#') {
+                        return '#';
+                    }
+                    if (strpos($url, '/') === 0 && strpos($url, '//') !== 0) {
+                        return Common::url(ltrim($url, '/'), (string) $options->siteUrl);
+                    }
+                    return (string) Common::safeUrl($url);
             }
         } catch (\Throwable $e) {
             return '#';
@@ -1935,7 +3079,7 @@ class Db
                     'updated' => (int) $row['updated'],
                 ];
             }
-            self::cacheSet('wi_cat_meta_map', $map, 300);
+            self::cacheSet('wi_cat_meta_map', $map, 3600);
         } catch (\Throwable $e) {
             return [];
         }
@@ -1961,6 +3105,8 @@ class Db
         }
         self::$categoryMetaMapCache = null;
         self::cacheFlush('wi_cat_meta_map');
+        self::cacheFlush('site_cat_tree');
+        self::cacheFlush('site_front_bundle_');
     }
 
     /* ---------------------------------------------------------------------
@@ -2248,7 +3394,7 @@ class Db
 
     private static function pickMenu(array $row): array
     {
-        $fields = ['id', 'location', 'parent_id', 'sort', 'title', 'type', 'target_id', 'url', 'icon', 'target', 'visibility', 'enabled', 'created', 'updated'];
+        $fields = ['id', 'location', 'parent_id', 'sort', 'title', 'type', 'target_id', 'url', 'icon', 'badge', 'badge_color', 'target', 'visibility', 'enabled', 'created', 'updated'];
         $out = [];
         foreach ($fields as $field) {
             if (array_key_exists($field, $row)) {
@@ -2476,10 +3622,35 @@ class Db
         return self::cacheDir() . '/' . self::cacheKeyPrefix($key) . '__' . substr(md5($key), 0, 12) . '.cache.php';
     }
 
+    private static function hasApcu(): bool
+    {
+        if (self::$apcuAvailable !== null) {
+            return self::$apcuAvailable;
+        }
+        if (!function_exists('apcu_fetch') || !function_exists('apcu_store') || !function_exists('apcu_delete')) {
+            return self::$apcuAvailable = false;
+        }
+        if (PHP_SAPI === 'cli') {
+            $cliOn = filter_var((string) ini_get('apc.enable_cli'), FILTER_VALIDATE_BOOLEAN);
+            return self::$apcuAvailable = $cliOn;
+        }
+        $enabled = filter_var((string) ini_get('apc.enabled'), FILTER_VALIDATE_BOOLEAN);
+        return self::$apcuAvailable = $enabled;
+    }
+
     public static function cacheGet(string $key)
     {
         if (array_key_exists($key, self::$memCache)) {
             return self::$memCache[$key];
+        }
+        if (self::hasApcu()) {
+            $hit = false;
+            $val = apcu_fetch(self::APCU_PREFIX . $key, $hit);
+            if ($hit) {
+                self::$memCache[$key] = $val;
+                return $val;
+            }
+            return null;
         }
         $path = self::cachePath($key);
         if (!is_file($path)) {
@@ -2489,8 +3660,12 @@ class Db
         if (!is_string($raw) || $raw === '') {
             return null;
         }
-        $json = preg_replace('/^\s*<\?php\s+exit;\s*\?>\r?\n?/', '', $raw, 1);
-        $decoded = json_decode((string) $json, true);
+        if (strncmp($raw, '<?php exit; ?>', 14) === 0) {
+            $json = ltrim(substr($raw, 14));
+        } else {
+            $json = (string) preg_replace('/^\s*<\?php\s+exit;\s*\?>\r?\n?/', '', $raw, 1);
+        }
+        $decoded = json_decode($json, true);
         if (!is_array($decoded) || !array_key_exists('exp', $decoded) || !array_key_exists('data', $decoded)) {
             @unlink($path);
             return null;
@@ -2507,6 +3682,9 @@ class Db
     public static function cacheSet(string $key, $data, int $ttl = 300): bool
     {
         self::$memCache[$key] = $data;
+        if (self::hasApcu()) {
+            return (bool) apcu_store(self::APCU_PREFIX . $key, $data, max(0, $ttl));
+        }
         if (!self::ensureCacheDir()) {
             return false;
         }
@@ -2593,11 +3771,14 @@ class Db
         if ($prefix === '') {
             self::$memCache = [];
             self::$settingsCache = null;
+            self::$themeOptionsCache = null;
             self::$homeLayoutCache = null;
+            self::$sidebarWidgetsCache = null;
             self::$displaySettingsCache = null;
             self::$categoryMetaMapCache = null;
             self::$enabledPopupsCache = null;
             self::$menuTreeCache = [];
+            self::$frontBundleCache = [];
         } else {
             foreach (array_keys(self::$memCache) as $k) {
                 if (strpos($k, $prefix) === 0) {
@@ -2606,23 +3787,65 @@ class Db
             }
             if (strpos('menu_', $prefix) === 0 || strpos($prefix, 'menu_') === 0) {
                 self::$menuTreeCache = [];
+                self::$frontBundleCache = [];
             }
             if ($prefix === 'wi_settings_all') {
                 self::$settingsCache = null;
+                self::$themeOptionsCache = null;
                 self::$homeLayoutCache = null;
+                self::$sidebarWidgetsCache = null;
                 self::$displaySettingsCache = null;
+                self::$frontBundleCache = [];
             }
-            if ($prefix === 'wi_cat_meta_map') {
+            if ($prefix === 'wi_cat_meta_map' || $prefix === 'site_cat_tree') {
                 self::$categoryMetaMapCache = null;
+                self::$frontBundleCache = [];
             }
             if ($prefix === 'wi_popups_enabled') {
                 self::$enabledPopupsCache = null;
+                self::$frontBundleCache = [];
+            }
+            if (strpos($prefix, 'site_front_bundle') === 0) {
+                self::$frontBundleCache = [];
+            }
+        }
+
+        $deleted = 0;
+        if (self::hasApcu()) {
+            if ($prefix === '') {
+                if (class_exists('\\APCUIterator')) {
+                    $it = new \APCUIterator('/^' . preg_quote(self::APCU_PREFIX, '/') . '/');
+                    foreach ($it as $entry) {
+                        if (isset($entry['key']) && apcu_delete((string) $entry['key'])) {
+                            $deleted++;
+                        }
+                    }
+                } elseif (function_exists('apcu_clear_cache')) {
+                    apcu_clear_cache();
+                }
+            } else {
+                $apcuKey = self::APCU_PREFIX . $prefix;
+                if (apcu_delete($apcuKey)) {
+                    $deleted++;
+                }
+                if (class_exists('\\APCUIterator')) {
+                    $it = new \APCUIterator('/^' . preg_quote($apcuKey, '/') . '/');
+                    foreach ($it as $entry) {
+                        if (isset($entry['key']) && apcu_delete((string) $entry['key'])) {
+                            $deleted++;
+                        }
+                    }
+                }
+                // 菜单/分类/设置变更同步清 frontBundle
+                if (strpos($prefix, 'menu_') === 0 || $prefix === 'wi_settings_all' || $prefix === 'wi_cat_meta_map' || $prefix === 'wi_popups_enabled') {
+                    apcu_delete(self::APCU_PREFIX . 'site_front_bundle_0');
+                    apcu_delete(self::APCU_PREFIX . 'site_front_bundle_1');
+                }
             }
         }
 
         $dirs = array_unique([self::cacheDir(), self::legacyCacheDir()]);
         $cleanPrefix = $prefix === '' ? '' : self::cacheKeyPrefix($prefix);
-        $deleted = 0;
         foreach ($dirs as $dir) {
             if (!is_dir($dir)) {
                 continue;

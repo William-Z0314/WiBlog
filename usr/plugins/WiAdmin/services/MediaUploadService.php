@@ -135,6 +135,11 @@ class MediaUploadService
             }
         }
 
+        // 为普通位图顺手生成 480w 列表缩略图副本（失败静默忽略，绝不影响上传）
+        if ($isImage && $mime !== 'image/gif' && $mime !== 'image/svg+xml') {
+            self::generateThumb480w($targetPath, 480, 80);
+        }
+
         $finalSize = (int) @filesize($targetPath);
         $fileName = basename($targetPath);
         $relPath = '/' . trim($uploadBaseRel, '/') . '/' . $ym . '/' . $fileName;
@@ -168,6 +173,295 @@ class MediaUploadService
             'converted' => $converted,
             'message'   => '上传成功',
         ];
+    }
+
+    /**
+     * 处理站点 ICON 上传：位图等比缩放至最大 256×256（绝不放大）并自动压缩为 WebP，写入 /usr/uploads/YYYY/MM/
+     */
+    public static function handleSiteIconUpload(Action $action): array
+    {
+        $file = self::pickUploadedFile();
+        if ($file === null) {
+            return self::error('未接收到图标文件。');
+        }
+
+        $uploadErr = (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE);
+        if ($uploadErr !== UPLOAD_ERR_OK) {
+            return self::error(self::uploadErrorMessage($uploadErr));
+        }
+
+        $tmpPath = (string) ($file['tmp_name'] ?? '');
+        if ($tmpPath === '' || !is_uploaded_file($tmpPath)) {
+            return self::error('无效的上传临时文件。');
+        }
+
+        $origName = (string) ($file['name'] ?? 'site-icon');
+        $mime = self::detectMime($tmpPath, $origName);
+        if (!isset(self::ALLOWED_MIMES[$mime])) {
+            return self::error('不支持的图标格式（检测到：' . $mime . '），请上传 PNG、JPG、WebP、GIF 或 SVG 图片。');
+        }
+
+        $origSize = (int) @filesize($tmpPath);
+        if ($origSize <= 0 || $origSize > self::MAX_BYTES) {
+            return self::error('图标文件大小须在 1 字节至 10MB 之间。');
+        }
+
+        $uploadBaseRel = defined('__TYPECHO_UPLOAD_DIR__') ? (string) __TYPECHO_UPLOAD_DIR__ : Upload::UPLOAD_DIR;
+        $uploadRoot = defined('__TYPECHO_UPLOAD_ROOT_DIR__') ? (string) __TYPECHO_UPLOAD_ROOT_DIR__ : (string) __TYPECHO_ROOT_DIR__;
+        $ym = date('Y') . '/' . date('m');
+        $targetDir = rtrim($uploadRoot, '/') . '/' . trim($uploadBaseRel, '/') . '/' . $ym;
+
+        if (!is_dir($targetDir) && !@mkdir($targetDir, 0755, true) && !is_dir($targetDir)) {
+            return self::error('无法创建上传目录，请检查 usr/uploads 目录写权限。');
+        }
+        if (!is_writable($targetDir)) {
+            return self::error('上传目录不可写，请检查 usr/uploads 权限。');
+        }
+
+        $baseName = time() . '_icon_' . bin2hex(random_bytes(4));
+
+        if ($mime === 'image/svg+xml') {
+            $svgRaw = (string) @file_get_contents($tmpPath);
+            if ($svgRaw === '' || preg_match('/<script\b|<foreignObject\b|<iframe\b|<object\b|<embed\b|javascript:|vbscript:|on[a-z]+\s*=/i', $svgRaw)) {
+                return self::error('SVG 图标包含不安全内容，已被拦截。');
+            }
+            $targetPath = $targetDir . '/' . $baseName . '.svg';
+            if (!@move_uploaded_file($tmpPath, $targetPath)) {
+                return self::error('保存 SVG 图标失败。');
+            }
+            @chmod($targetPath, 0644);
+            $finalSize = (int) @filesize($targetPath);
+            if ($finalSize <= 0) {
+                @unlink($targetPath);
+                return self::error('保存的 SVG 图标为空。');
+            }
+            $width = 0;
+            $height = 0;
+            $finalMime = 'image/svg+xml';
+        } else {
+            $targetPath = $targetDir . '/' . $baseName . '.webp';
+            $conv = self::convertIconToWebp($tmpPath, $mime, $targetPath, 256, 85);
+            if (empty($conv['ok'])) {
+                return self::error((string) ($conv['message'] ?? '图标转换为 WebP 失败。'));
+            }
+            $finalSize = (int) $conv['size'];
+            $width = (int) $conv['width'];
+            $height = (int) $conv['height'];
+            $finalMime = 'image/webp';
+        }
+
+        $fileName = basename($targetPath);
+        $relPath = '/' . trim($uploadBaseRel, '/') . '/' . $ym . '/' . $fileName;
+        $options = $action->getOptions();
+        $baseUrl = defined('__TYPECHO_UPLOAD_URL__') ? (string) __TYPECHO_UPLOAD_URL__ : (string) $options->siteUrl;
+        $publicUrl = Common::url($relPath, $baseUrl);
+
+        Db::log(
+            'site_icon.upload',
+            'icon',
+            $fileName . ' (' . round($finalSize / 1024, 1) . ' KB' . ($width > 0 ? (', ' . $width . 'x' . $height) : '') . ')'
+        );
+
+        return [
+            'ok'      => true,
+            'url'     => $publicUrl,
+            'path'    => $relPath,
+            'size'    => $finalSize,
+            'width'   => $width,
+            'height'  => $height,
+            'mime'    => $finalMime,
+            'message' => '图标上传并压缩成功',
+        ];
+    }
+
+    /**
+     * 将位图（PNG/JPEG/WebP/GIF）保留透明通道、等比缩放至最大 $maxDim×$maxDim（不放大）并编码为 WebP
+     */
+    public static function convertIconToWebp(
+        string $srcPath,
+        string $mime,
+        string $destPath,
+        int $maxDim = 256,
+        int $quality = 85
+    ): array {
+        if (!extension_loaded('gd') || !function_exists('imagewebp')) {
+            return ['ok' => false, 'message' => '服务器 GD 库未启用 WebP 编码支持。'];
+        }
+
+        $src = null;
+        if ($mime === 'image/png' && function_exists('imagecreatefrompng')) {
+            $src = @imagecreatefrompng($srcPath);
+        } elseif ($mime === 'image/jpeg' && function_exists('imagecreatefromjpeg')) {
+            $src = @imagecreatefromjpeg($srcPath);
+        } elseif ($mime === 'image/webp' && function_exists('imagecreatefromwebp')) {
+            $src = @imagecreatefromwebp($srcPath);
+        } elseif ($mime === 'image/gif' && function_exists('imagecreatefromgif')) {
+            $src = @imagecreatefromgif($srcPath);
+        }
+
+        if (!$src) {
+            return ['ok' => false, 'message' => '无法解析上传的图片文件，请检查文件是否损坏。'];
+        }
+
+        if ($mime === 'image/jpeg' && function_exists('exif_read_data') && function_exists('imagerotate')) {
+            $exif = @exif_read_data($srcPath);
+            $orientation = is_array($exif) && isset($exif['Orientation']) ? (int) $exif['Orientation'] : 1;
+            if ($orientation === 3) {
+                $rot = @imagerotate($src, 180, 0);
+                if ($rot) {
+                    @imagedestroy($src);
+                    $src = $rot;
+                }
+            } elseif ($orientation === 6) {
+                $rot = @imagerotate($src, -90, 0);
+                if ($rot) {
+                    @imagedestroy($src);
+                    $src = $rot;
+                }
+            } elseif ($orientation === 8) {
+                $rot = @imagerotate($src, 90, 0);
+                if ($rot) {
+                    @imagedestroy($src);
+                    $src = $rot;
+                }
+            }
+        }
+
+        if (!imageistruecolor($src) && function_exists('imagepalettetotruecolor')) {
+            @imagepalettetotruecolor($src);
+        }
+        imagealphablending($src, true);
+        imagesavealpha($src, true);
+
+        $srcW = imagesx($src);
+        $srcH = imagesy($src);
+        if ($srcW <= 0 || $srcH <= 0) {
+            @imagedestroy($src);
+            return ['ok' => false, 'message' => '图片尺寸无效。'];
+        }
+
+        $img = $src;
+        if ($maxDim > 0 && ($srcW > $maxDim || $srcH > $maxDim)) {
+            $scale = min($maxDim / $srcW, $maxDim / $srcH);
+            $dstW = max(1, (int) round($srcW * $scale));
+            $dstH = max(1, (int) round($srcH * $scale));
+            $dst = @imagecreatetruecolor($dstW, $dstH);
+            if (!$dst) {
+                @imagedestroy($src);
+                return ['ok' => false, 'message' => '创建缩放画布失败。'];
+            }
+            imagealphablending($dst, false);
+            imagesavealpha($dst, true);
+            $transparent = imagecolorallocatealpha($dst, 0, 0, 0, 127);
+            imagefill($dst, 0, 0, $transparent);
+            imagecopyresampled($dst, $src, 0, 0, 0, 0, $dstW, $dstH, $srcW, $srcH);
+            @imagedestroy($src);
+            $img = $dst;
+        }
+
+        if (!imageistruecolor($img) && function_exists('imagepalettetotruecolor')) {
+            @imagepalettetotruecolor($img);
+        }
+        imagealphablending($img, true);
+        imagesavealpha($img, true);
+
+        $encoded = @imagewebp($img, $destPath, max(40, min(98, $quality)));
+        @imagedestroy($img);
+
+        if (!$encoded || !is_file($destPath)) {
+            @unlink($destPath);
+            return ['ok' => false, 'message' => '编码 WebP 图标失败。'];
+        }
+
+        $finalSize = (int) @filesize($destPath);
+        $info = @getimagesize($destPath);
+        if ($finalSize <= 0 || !is_array($info) || (int) ($info[2] ?? 0) !== IMAGETYPE_WEBP) {
+            @unlink($destPath);
+            return ['ok' => false, 'message' => '生成的 WebP 图标校验失败。'];
+        }
+
+        @chmod($destPath, 0644);
+
+        return [
+            'ok'     => true,
+            'path'   => $destPath,
+            'size'   => $finalSize,
+            'width'  => (int) $info[0],
+            'height' => (int) $info[1],
+            'mime'   => 'image/webp',
+        ];
+    }
+
+    /**
+     * 为本地位图非破坏性生成 *-480w.webp 列表缩略图（仅宽 > 520px 时生成，失败静默返回 null）
+     */
+    public static function generateThumb480w(string $srcPath, int $targetWidth = 480, int $quality = 80): ?string
+    {
+        try {
+            if (!is_file($srcPath) || !extension_loaded('gd') || !function_exists('imagewebp')) {
+                return null;
+            }
+            if (preg_match('/-480w\.webp$/i', $srcPath)) {
+                return null;
+            }
+            $info = @getimagesize($srcPath);
+            if (!is_array($info) || empty($info[0]) || empty($info[1])) {
+                return null;
+            }
+            $srcW = (int) $info[0];
+            $srcH = (int) $info[1];
+            if ($srcW <= 520 || $srcH <= 0) {
+                return null;
+            }
+
+            $type = (int) ($info[2] ?? 0);
+            $src = null;
+            if ($type === IMAGETYPE_WEBP && function_exists('imagecreatefromwebp')) {
+                $src = @imagecreatefromwebp($srcPath);
+            } elseif ($type === IMAGETYPE_JPEG && function_exists('imagecreatefromjpeg')) {
+                $src = @imagecreatefromjpeg($srcPath);
+            } elseif ($type === IMAGETYPE_PNG && function_exists('imagecreatefrompng')) {
+                $src = @imagecreatefrompng($srcPath);
+            }
+            if (!$src) {
+                return null;
+            }
+
+            $dstW = max(160, $targetWidth);
+            $dstH = max(1, (int) round($srcH * ($dstW / $srcW)));
+            $dst = @imagecreatetruecolor($dstW, $dstH);
+            if (!$dst) {
+                @imagedestroy($src);
+                return null;
+            }
+            imagealphablending($dst, false);
+            imagesavealpha($dst, true);
+            $transparent = imagecolorallocatealpha($dst, 0, 0, 0, 127);
+            imagefill($dst, 0, 0, $transparent);
+            imagecopyresampled($dst, $src, 0, 0, 0, 0, $dstW, $dstH, $srcW, $srcH);
+            @imagedestroy($src);
+
+            $dir = dirname($srcPath);
+            $stem = pathinfo($srcPath, PATHINFO_FILENAME);
+            $destPath = $dir . '/' . $stem . '-480w.webp';
+            $tmpDest = $destPath . '.' . getmypid() . '.tmp';
+
+            $ok = @imagewebp($dst, $tmpDest, max(40, min(95, $quality)));
+            @imagedestroy($dst);
+
+            if (!$ok || !is_file($tmpDest) || (int) @filesize($tmpDest) <= 0) {
+                @unlink($tmpDest);
+                return null;
+            }
+            if (!@rename($tmpDest, $destPath)) {
+                @unlink($tmpDest);
+                return null;
+            }
+            @chmod($destPath, 0644);
+            return $destPath;
+        } catch (\Throwable $e) {
+            return null;
+        }
     }
 
     /**

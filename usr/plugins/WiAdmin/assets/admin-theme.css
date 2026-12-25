@@ -1080,6 +1080,12 @@ html[data-theme="dark"] body.body-100 {
   box-shadow: var(--wa-shadow-sm);
 }
 
+html[data-theme="dark"] .wi-login-brand img {
+  background: rgba(255, 255, 255, 0.92);
+  padding: 2px;
+  box-sizing: border-box;
+}
+
 .wi-login-brand-name {
   font-size: 20px;
   font-weight: 700;
@@ -1754,6 +1760,81 @@ div.token-input-dropdown ul li.token-input-selected-dropdown-item,
   background: var(--wa-surface-2) !important;
   border: 1px solid var(--wa-border) !important;
   border-radius: var(--wa-radius-sm) var(--wa-radius-sm) 0 0 !important;
+}
+
+/* --------------------------------------------------------------------------
+ * 4b. 基本设置页「网站 ICON」上传与实时预览组件
+ * ----------------------------------------------------------------------- */
+.wi-site-icon-widget {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--wa-border);
+  border-radius: var(--wa-radius-md);
+  background: var(--wa-surface-2);
+}
+
+.wi-site-icon-preview {
+  flex: 0 0 48px;
+  width: 48px;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--wa-radius-md);
+  border: 1px solid var(--wa-border);
+  background: var(--wa-surface);
+  overflow: hidden;
+  box-shadow: var(--wa-shadow-xs);
+}
+
+.wi-site-icon-preview img {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--wa-radius-sm);
+  object-fit: contain;
+  display: block;
+}
+
+.wi-site-icon-controls {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.wi-site-icon-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.wi-site-icon-reset:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.wi-site-icon-status {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--wa-muted);
+}
+
+.wi-site-icon-status.is-success {
+  color: var(--wa-success);
+  font-weight: 500;
+}
+
+.wi-site-icon-status.is-error {
+  color: var(--wa-danger);
+  font-weight: 500;
+}
+
+.wi-site-icon-status.is-muted {
+  color: var(--wa-muted);
 }
 
 /* --------------------------------------------------------------------------

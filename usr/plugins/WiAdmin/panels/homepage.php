@@ -61,15 +61,18 @@ foreach (Db::coupons(false, false) as $cp) {
     ];
 }
 
-$blockDefaults = [
-    'hero'              => Db::defaultHomeBlockConfig('hero'),
-    'activity'          => Db::defaultHomeBlockConfig('activity'),
-    'categories'        => Db::defaultHomeBlockConfig('categories'),
-    'recent_posts'      => Db::defaultHomeBlockConfig('recent_posts'),
-    'category_showcase' => Db::defaultHomeBlockConfig('category_showcase'),
-    'coupons'           => Db::defaultHomeBlockConfig('coupons'),
-    'stats'             => Db::defaultHomeBlockConfig('stats'),
+$allTypes = [
+    'hero', 'recent_posts', 'category_showcase', 'slider',
+    'categories', 'cms_posts', 'division', 'bg_banner',
+    'activity', 'title_posts', 'stats', 'coupons',
 ];
+$blockDefaults = [];
+foreach ($allTypes as $t) {
+    $def = Db::defaultHomeBlockConfig($t);
+    if (!empty($def)) {
+        $blockDefaults[$t] = $def;
+    }
+}
 
 $builderConfig = [
     'blocks'        => $blocks,
@@ -83,6 +86,23 @@ $builderConfig = [
     'siteUrl'       => (string) $options->siteUrl,
 ];
 
+$paletteItems = [
+    ['hero', '1. 高级搜索模块', '图片/视频/Canvas动效、分类搜索与热词'],
+    ['recent_posts', '2. 最新文章模块', '文章流、排除分类、快捷无刷新 Tab'],
+    ['category_showcase', '3. 分类文章模块', '单分类排序展示、继承分类独立风格'],
+    ['slider', '4. 幻灯片模块', '全宽/容器宽度多图轮播与按钮'],
+    ['categories', '5. 分类 BOX 模块', '多列视觉分类卡片，支持横向轮播'],
+    ['cms_posts', '6. CMS 文章模块', '左/右大图 + 4 篇 2×2 网格或列表'],
+    ['division', '7. 横条图标模块', '2~4 列彩色图标特性横条'],
+    ['bg_banner', '8. 图片背景按钮', '视差背景横幅与多色胶囊行动按钮'],
+    ['activity', '9. 网站动态展示', '6 色胶囊跑马灯动态与公告'],
+    ['title_posts', '10. 纯标题文章展示', '1~4 列分类封面头 + 编号无图热度榜'],
+    ['stats', '11. 网站统计展示', '10 项可选实时指标 + 滚动数字动画'],
+    ['coupons', '12. 优惠码领取', '商家优惠码卡片与一键复制'],
+];
+
+$customizerUrl = \Utils\Helper::url('WiAdmin/panels/customizer.php');
+
 $cssFile = dirname(__DIR__) . '/assets/studio-builder.css';
 $jsFile = dirname(__DIR__) . '/assets/studio-builder.js';
 $cssVer = is_file($cssFile) ? (string) @filemtime($cssFile) : Db::VERSION;
@@ -95,12 +115,13 @@ include __DIR__ . '/_top.php';
 <div id="wiHomepageStudio">
     <div class="wsb-topbar">
         <div class="wsb-topbar-left">
-            <h3 class="wsb-topbar-title">主页组件库 · 可视化编排</h3>
-            <span class="wi-muted">拖拽或点击上下箭头调整顺序，右侧实时配置每个组件参数</span>
+            <h3 class="wsb-topbar-title">主页组件库 · 12 模块可视化编排</h3>
+            <span class="wi-muted">拖拽或点击上下箭头调整顺序，右侧实时配置每个模块参数</span>
             <span id="wsbDirtyBadge" class="wsb-dirty-badge" hidden>● 有未保存的更改</span>
         </div>
         <div class="wsb-topbar-actions">
-            <a class="wi-btn" href="<?php echo wiadmin_h($options->siteUrl); ?>" target="_blank" rel="noopener">打开前台预览 ↗</a>
+            <a class="wi-btn wi-btn-primary" href="<?php echo wiadmin_h($customizerUrl); ?>">进入可视化实时预览 ↗</a>
+            <a class="wi-btn" href="<?php echo wiadmin_h($options->siteUrl); ?>" target="_blank" rel="noopener">打开前台</a>
             <button type="button" id="wsbResetBtn" class="wi-btn">恢复默认布局</button>
             <button type="button" id="wsbSaveBtn" class="wi-btn wi-btn-primary">保存并发布主页</button>
         </div>
@@ -109,43 +130,21 @@ include __DIR__ . '/_top.php';
     <div class="wsb-studio">
         <aside class="wsb-list-panel" aria-label="主页组件顺序列表">
             <div class="wsb-panel-head">
-                <h3>主页组件编排</h3>
+                <h3>主页模块编排</h3>
                 <span id="wsbBlockCount" class="wsb-panel-count"></span>
             </div>
 
             <ul id="wsbBlockList" class="wsb-block-list"></ul>
 
             <div class="wsb-palette-wrap">
-                <button type="button" id="wsbPaletteToggle" class="wi-btn wsb-palette-toggle">+ 添加组件</button>
+                <button type="button" id="wsbPaletteToggle" class="wi-btn wsb-palette-toggle">+ 添加主页模块（12 种）</button>
                 <div id="wsbPaletteGrid" class="wsb-palette-grid" hidden>
-                    <button type="button" class="wsb-palette-btn" data-add-type="hero">
-                        <strong>Hero 首屏搜索</strong>
-                        <span>背景图、搜索栏与热词</span>
-                    </button>
-                    <button type="button" class="wsb-palette-btn" data-add-type="activity">
-                        <strong>网站动态条</strong>
-                        <span>公告与最新动态滚动</span>
-                    </button>
-                    <button type="button" class="wsb-palette-btn" data-add-type="categories">
-                        <strong>分类快捷入口</strong>
-                        <span>多列分类视觉卡片</span>
-                    </button>
-                    <button type="button" class="wsb-palette-btn" data-add-type="recent_posts">
-                        <strong>最近发布文章</strong>
-                        <span>文章流与分类 Tab</span>
-                    </button>
-                    <button type="button" class="wsb-palette-btn" data-add-type="category_showcase">
-                        <strong>专题/分类橱窗</strong>
-                        <span>支持添加多个分类区块</span>
-                    </button>
-                    <button type="button" class="wsb-palette-btn" data-add-type="coupons">
-                        <strong>优惠码领取</strong>
-                        <span>专属商家优惠码卡片</span>
-                    </button>
-                    <button type="button" class="wsb-palette-btn" data-add-type="stats">
-                        <strong>站点运营数据</strong>
-                        <span>可自定义增删统计指标</span>
-                    </button>
+                    <?php foreach ($paletteItems as $pItem): ?>
+                        <button type="button" class="wsb-palette-btn" data-add-type="<?php echo wiadmin_h($pItem[0]); ?>">
+                            <strong><?php echo wiadmin_h($pItem[1]); ?></strong>
+                            <span><?php echo wiadmin_h($pItem[2]); ?></span>
+                        </button>
+                    <?php endforeach; ?>
                 </div>
             </div>
         </aside>

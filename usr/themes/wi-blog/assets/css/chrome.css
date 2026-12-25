@@ -97,6 +97,11 @@ body.nav-open .site-header {
   flex-shrink: 0;
 }
 
+html[data-theme="dark"] .brand-logo {
+  background: rgba(255, 255, 255, 0.92);
+  padding: 2px;
+}
+
 .brand-name {
   font-size: 16px;
   font-weight: 700;
@@ -687,8 +692,6 @@ body.nav-open .nav-toggle .icon-close {
   inset: 0;
   z-index: 895;
   background: rgba(9, 14, 26, 0.5);
-  -webkit-backdrop-filter: blur(2px);
-  backdrop-filter: blur(2px);
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
@@ -699,6 +702,8 @@ body.nav-open .nav-mask {
   opacity: 1;
   visibility: visible;
   pointer-events: auto;
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
 }
 
 /* --------------------------------------------------------------------------
@@ -714,8 +719,6 @@ body.nav-open .nav-mask {
   justify-content: center;
   padding: min(12vh, 96px) 16px 24px;
   background: rgba(9, 14, 26, 0.56);
-  -webkit-backdrop-filter: blur(4px);
-  backdrop-filter: blur(4px);
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
@@ -726,6 +729,8 @@ body.nav-open .nav-mask {
   opacity: 1;
   visibility: visible;
   pointer-events: auto;
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
 }
 
 .search-panel {
@@ -986,6 +991,8 @@ body.nav-open .nav-mask {
   width: 32px;
   height: 32px;
   border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.92);
+  padding: 2px;
   object-fit: contain;
 }
 

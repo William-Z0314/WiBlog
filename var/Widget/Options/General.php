@@ -75,6 +75,55 @@ class General extends Options implements ActionInterface
     }
 
     /**
+     * 规范化并校验网站 ICON 链接（允许空值、http://、https:// 或 / 开头的站内路径）
+     *
+     * @param mixed $url
+     * @return string
+     */
+    public static function sanitizeSiteIcon($url): string
+    {
+        $raw = trim((string) $url);
+        if ($raw === '') {
+            return '';
+        }
+        if (preg_match('/[\x00-\x1F\x7F\s\'"<>()\\\\]/', $raw)) {
+            return '';
+        }
+        if (preg_match('/^(?:javascript|vbscript|data):/i', $raw)) {
+            return '';
+        }
+        if (strpos($raw, '/') === 0) {
+            if (strpos($raw, '//') === 0) {
+                return '';
+            }
+            return $raw;
+        }
+        if (!preg_match('#^https?://#i', $raw)) {
+            return '';
+        }
+        $safe = (string) \Typecho\Common::safeUrl($raw);
+        if ($safe === '' || !filter_var($safe, FILTER_VALIDATE_URL)) {
+            return '';
+        }
+        return $safe;
+    }
+
+    /**
+     * 校验网站 ICON 输入值（允许留空或合法安全 URL）
+     *
+     * @param mixed $url
+     * @return bool
+     */
+    public function checkSiteIcon($url): bool
+    {
+        $raw = trim((string) $url);
+        if ($raw === '') {
+            return true;
+        }
+        return self::sanitizeSiteIcon($raw) !== '';
+    }
+
+    /**
      * 执行更新动作
      *
      * @throws Exception
@@ -131,6 +180,35 @@ class General extends Options implements ActionInterface
             $this->update(['value' => $value], $this->db->sql()->where('name = ?', $name));
         }
 
+        $siteIcon = self::sanitizeSiteIcon($this->request->get('siteIcon', ''));
+        $siteIconExists = $this->db->fetchRow(
+            $this->db->select('name')
+                ->from('table.options')
+                ->where('name = ?', 'siteIcon')
+                ->where('user = ?', 0)
+                ->limit(1)
+        );
+        if ($siteIconExists) {
+            $this->update(
+                ['value' => $siteIcon],
+                $this->db->sql()->where('name = ?', 'siteIcon')->where('user = ?', 0)
+            );
+        } else {
+            $this->insert([
+                'name'  => 'siteIcon',
+                'user'  => 0,
+                'value' => $siteIcon,
+            ]);
+        }
+
+        if (class_exists('\TypechoPlugin\WiAdmin\Db')) {
+            try {
+                \TypechoPlugin\WiAdmin\Db::purgePageCache('options.general');
+            } catch (\Throwable $e) {
+                // 缓存清理失败不影响基本设置保存
+            }
+        }
+
         Notice::alloc()->set(_t("设置已经保存"), 'success');
         $this->response->goBack();
     }
@@ -166,6 +244,22 @@ class General extends Options implements ActionInterface
             $form->addInput($siteUrl->addRule('required', _t('请填写站点地址'))
                 ->addRule('url', _t('请填写一个合法的URL地址')));
         }
+
+        /** 网站 ICON */
+        $siteIcon = new Form\Element\Text(
+            'siteIcon',
+            null,
+            (string) ($this->options->siteIcon ?? ''),
+            _t('网站 ICON'),
+            _t('自定义网站 LOGO 与浏览器标签页图标链接，支持上传图片自动压缩为 WebP；留空则使用主题默认图标。')
+        );
+        $siteIcon->input->setAttribute('class', 'w-100 mono');
+        $siteIcon->input->setAttribute('id', 'wi-site-icon-input');
+        $siteIcon->input->setAttribute('placeholder', 'https://... 或 /usr/uploads/...webp');
+        if ($siteIcon->label) {
+            $siteIcon->label->setAttribute('for', 'wi-site-icon-input');
+        }
+        $form->addInput($siteIcon->addRule([$this, 'checkSiteIcon'], _t('请填写合法的图标 URL（支持 http://、https:// 或 / 开头的站内路径）')));
 
         /** 站点描述 */
         $description = new Form\Element\Text(

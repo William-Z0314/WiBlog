@@ -1,0 +1,823 @@
+/* ==========================================================================
+ * WiBlog 文章详情页增强与 9 类侧边栏小工具样式（ripro-post.css）
+ * 严格遵循 tokens.css 语义变量，支持 Light / Dark 双模式与响应式布局
+ * 收口将自动合入 post.min.css
+ * ========================================================================== */
+
+/* --------------------------------------------------------------------------
+ * 1. 全宽沉浸头图模式（post_style = 'hero'）
+ * ----------------------------------------------------------------------- */
+
+.post-main.has-post-hero {
+  padding-top: var(--header-height);
+}
+
+.post-hero-banner {
+  position: relative;
+  width: 100%;
+  min-height: 290px;
+  margin-bottom: 24px;
+  display: flex;
+  align-items: flex-end;
+  background-color: #111827;
+  background-position: center center;
+  background-size: cover;
+  background-repeat: no-repeat;
+  overflow: hidden;
+}
+
+.post-hero-banner.is-gradient-fallback {
+  background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 52%, #1d4ed8 100%);
+}
+
+.post-hero-overlay {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(15, 23, 42, 0.36) 0%,
+    rgba(15, 23, 42, 0.62) 48%,
+    rgba(15, 23, 42, 0.88) 100%
+  );
+  pointer-events: none;
+}
+
+.post-hero-inner {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  padding-top: 30px;
+  padding-bottom: 34px;
+}
+
+.breadcrumb.is-on-hero {
+  margin-bottom: 18px;
+  color: rgba(241, 245, 249, 0.82);
+}
+
+.breadcrumb.is-on-hero a {
+  color: rgba(241, 245, 249, 0.88);
+}
+
+.breadcrumb.is-on-hero a:hover {
+  color: #ffffff;
+}
+
+.breadcrumb.is-on-hero .breadcrumb-sep {
+  color: rgba(241, 245, 249, 0.45);
+}
+
+.breadcrumb.is-on-hero .current {
+  color: rgba(255, 255, 255, 0.96);
+}
+
+.post-hero-content .post-cats-bar {
+  margin-bottom: 12px;
+}
+
+.post-hero-content .post-cat-badge {
+  background: rgba(15, 23, 42, 0.56);
+  border-color: rgba(255, 255, 255, 0.28);
+  color: #ffffff;
+}
+
+.post-hero-content .post-cat-badge:hover {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+.post-hero-content .post-title {
+  margin: 0 0 14px;
+  font-size: clamp(22px, 3vw, 32px);
+  line-height: 1.32;
+  color: #ffffff;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.35);
+}
+
+.post-hero-content .post-meta {
+  color: rgba(226, 232, 240, 0.9);
+  border-top: 0;
+  padding-top: 0;
+}
+
+.post-hero-content .post-meta a {
+  color: rgba(248, 250, 252, 0.96);
+}
+
+.post-hero-content .post-meta a:hover {
+  color: #ffffff;
+  text-decoration: underline;
+}
+
+.post-hero-content .post-meta-avatar {
+  border-color: rgba(255, 255, 255, 0.4);
+  background: rgba(255, 255, 255, 0.92);
+}
+
+@media (max-width: 768px) {
+  .post-hero-banner {
+    min-height: 220px;
+    margin-bottom: 16px;
+  }
+
+  .post-hero-inner {
+    padding-top: 22px;
+    padding-bottom: 24px;
+  }
+
+  .breadcrumb.is-on-hero {
+    display: none;
+  }
+}
+
+/* --------------------------------------------------------------------------
+ * 2. 新版 Tab 布局：常见问题编号列表（#tab-faq）
+ * ----------------------------------------------------------------------- */
+
+.post-faq-panel {
+  padding-top: 4px;
+}
+
+.post-faq-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.post-faq-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 15px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+  transition: border-color var(--t-fast) var(--ease), background-color var(--t-fast) var(--ease);
+}
+
+.post-faq-item:hover {
+  border-color: var(--accent-line);
+  background: var(--surface);
+}
+
+.post-faq-num {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-line);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.post-faq-body {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.post-faq-q {
+  margin: 2px 0 6px;
+  font-size: 14.5px;
+  font-weight: 700;
+  line-height: 1.45;
+  color: var(--ink);
+}
+
+.post-faq-a {
+  font-size: 13.5px;
+  line-height: 1.7;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+/* --------------------------------------------------------------------------
+ * 3. 收藏按钮（.wi-fav-btn）与分享海报按钮（.wi-poster-btn）
+ * ----------------------------------------------------------------------- */
+
+.wi-fav-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 13px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--t-fast) var(--ease),
+    border-color var(--t-fast) var(--ease),
+    color var(--t-fast) var(--ease),
+    transform var(--t-fast) var(--ease);
+}
+
+.wi-fav-btn .wi-icon {
+  width: 15px;
+  height: 15px;
+  transition: transform var(--t-fast) var(--ease);
+}
+
+.wi-fav-btn:hover:not(:disabled) {
+  border-color: var(--accent-amber);
+  background: var(--accent-amber-soft);
+  color: var(--accent-amber-ink);
+}
+
+.wi-fav-btn.is-faved {
+  border-color: var(--accent-amber);
+  background: var(--accent-amber-soft);
+  color: var(--accent-amber-ink);
+}
+
+.wi-fav-btn.is-faved .wi-icon {
+  fill: currentColor;
+}
+
+.wi-fav-btn:active:not(:disabled) .wi-icon {
+  transform: scale(0.9);
+}
+
+.wi-fav-btn:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.wi-fav-count {
+  padding: 1px 6px;
+  border-radius: var(--radius-xs);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.wi-fav-btn.is-faved .wi-fav-count {
+  background: rgba(245, 158, 11, 0.18);
+  color: var(--accent-amber-ink);
+}
+
+.post-resource-hero-actions .wi-fav-btn {
+  height: 32px;
+  padding: 0 12px;
+  font-size: 12.5px;
+}
+
+.post-resource-hero-actions .wi-fav-btn .wi-icon {
+  width: 14px;
+  height: 14px;
+}
+
+.wi-poster-btn {
+  flex-shrink: 0;
+}
+
+.wi-poster-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+/* 正文顶/底广告位容器间距 */
+.post-article .wi-ad-slot {
+  margin: 18px 0;
+}
+
+/* --------------------------------------------------------------------------
+ * 4. 9 类文章侧边栏小工具样式（目录/作者/文章/排行/搜索/评论/分类/标签/HTML）
+ * ----------------------------------------------------------------------- */
+
+/* 4.1 粘性自动目录 */
+@media (min-width: 1024px) {
+  .post-sidebar .side-toc.is-sticky {
+    position: sticky;
+    top: calc(var(--header-height) + 16px);
+  }
+}
+
+/* 4.2 作者信息 3 列动态统计 */
+.side-author-stats.is-cols-1 {
+  grid-template-columns: repeat(1, minmax(0, 1fr));
+}
+
+.side-author-stats.is-cols-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.side-author-stats.is-cols-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+/* 4.3 文章展示（无图纯文本模式） */
+.side-post-list.is-no-thumb .side-post {
+  padding: 8px 0;
+}
+
+.side-post.is-no-thumb .side-post-title {
+  -webkit-line-clamp: 2;
+}
+
+/* 4.4 排行榜彩色角标（sidebar_ranking） */
+.side-ranking-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.side-rank-item {
+  min-width: 0;
+}
+
+.side-rank-link {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 5px 6px;
+  margin: 0 -6px;
+  border-radius: var(--radius-sm);
+  transition: background-color var(--t-fast) var(--ease);
+}
+
+.side-rank-link:hover {
+  background: var(--surface-hover);
+}
+
+.side-rank-num {
+  flex-shrink: 0;
+  width: 21px;
+  height: 21px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-xs);
+  font-size: 11.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.side-rank-num.is-rank-1 {
+  background: #ef4444;
+  color: #ffffff;
+}
+
+.side-rank-num.is-rank-2 {
+  background: #f59e0b;
+  color: #ffffff;
+}
+
+.side-rank-num.is-rank-3 {
+  background: #3b82f6;
+  color: #ffffff;
+}
+
+.side-rank-num.is-rank-other {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+
+.side-rank-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.side-rank-link:hover .side-rank-title {
+  color: var(--accent);
+}
+
+.side-rank-metric {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.side-rank-metric .wi-icon {
+  width: 12px;
+  height: 12px;
+  opacity: 0.78;
+}
+
+/* 4.5 侧边栏站内搜索（sidebar_search） */
+.side-search-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.side-search-cat-wrap {
+  width: 100%;
+}
+
+.side-search-cat {
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--ink);
+  font-size: 12.5px;
+}
+
+.side-search-row {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.side-search-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 36px;
+  padding: 0 11px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--ink);
+  font-size: 13px;
+  transition: border-color var(--t-fast) var(--ease), background-color var(--t-fast) var(--ease);
+}
+
+.side-search-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  background: var(--surface);
+}
+
+.side-search-btn {
+  flex-shrink: 0;
+  width: 38px;
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+  background: var(--accent);
+  color: #ffffff;
+  transition: background-color var(--t-fast) var(--ease);
+}
+
+.side-search-btn:hover {
+  background: var(--accent-hover);
+}
+
+.side-search-btn .wi-icon {
+  width: 15px;
+  height: 15px;
+}
+
+/* 4.6 近期评论小工具（sidebar_recent_comments） */
+.side-comments-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.side-comment-item {
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.side-comment-item:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.side-comment-link {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.side-comment-avatar {
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.side-comment-avatar.is-tone-0 { background: #2563eb; }
+.side-comment-avatar.is-tone-1 { background: #0d9488; }
+.side-comment-avatar.is-tone-2 { background: #d97706; }
+.side-comment-avatar.is-tone-3 { background: #7c3aed; }
+.side-comment-avatar.is-tone-4 { background: #e11d48; }
+
+.side-comment-body {
+  min-width: 0;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.side-comment-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.side-comment-author {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.side-comment-time {
+  flex-shrink: 0;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.side-comment-excerpt {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.side-comment-post {
+  font-size: 11.5px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.side-comment-link:hover .side-comment-author,
+.side-comment-link:hover .side-comment-post {
+  color: var(--accent);
+}
+
+/* 4.7 标签云小工具（sidebar_tag_cloud） */
+.side-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.side-tag-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.3;
+  transition: border-color var(--t-fast) var(--ease), background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
+}
+
+.side-tag-chip:hover {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+/* 4.8 自定义 HTML 小工具（sidebar_custom_html） */
+.side-custom-html-body,
+.side-custom-html-raw {
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.side-custom-html-body img,
+.side-custom-html-raw img {
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--radius-sm);
+}
+
+/* --------------------------------------------------------------------------
+ * 5. Canvas 分享海报预览弹窗（.wi-poster-modal）
+ * ----------------------------------------------------------------------- */
+
+.wi-poster-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 9500;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  opacity: 0;
+  transition: opacity var(--t-base) var(--ease);
+}
+
+.wi-poster-modal[hidden] {
+  display: none !important;
+}
+
+.wi-poster-modal.is-open {
+  opacity: 1;
+}
+
+.wi-poster-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(10, 14, 23, 0.72);
+  backdrop-filter: blur(5px);
+}
+
+.wi-poster-dialog {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  max-width: 420px;
+  max-height: 92vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+  transform: translateY(10px) scale(0.98);
+  transition: transform var(--t-base) var(--ease);
+}
+
+.wi-poster-modal.is-open .wi-poster-dialog {
+  transform: translateY(0) scale(1);
+}
+
+.wi-poster-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 13px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.wi-poster-title {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.wi-poster-close {
+  width: 30px;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted);
+  font-size: 20px;
+  line-height: 1;
+  transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
+}
+
+.wi-poster-close:hover {
+  background: var(--surface-hover);
+  color: var(--ink);
+}
+
+.wi-poster-stage {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 16px;
+  background: var(--surface-2);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 280px;
+}
+
+.wi-poster-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 40px 12px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.wi-poster-spinner {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2.5px solid var(--border-strong);
+  border-top-color: var(--accent);
+  animation: wiPosterSpin 0.8s linear infinite;
+}
+
+@keyframes wiPosterSpin {
+  to { transform: rotate(360deg); }
+}
+
+.wi-poster-preview-img {
+  width: 100%;
+  max-width: 360px;
+  height: auto;
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  border: 1px solid var(--border);
+  display: block;
+}
+
+.wi-poster-hint {
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.wi-poster-error {
+  padding: 20px;
+  text-align: center;
+  color: var(--danger);
+  font-size: 13px;
+}
+
+.wi-poster-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.wi-poster-foot .btn {
+  flex: 1 1 0;
+  justify-content: center;
+}
+
+@media (max-width: 480px) {
+  .wi-poster-modal {
+    padding: 12px;
+  }
+
+  .wi-poster-foot {
+    flex-direction: column;
+  }
+
+  .wi-poster-foot .btn {
+    width: 100%;
+  }
+}
+
+/* --------------------------------------------------------------------------
+ * 6. 评论全局关闭态
+ * ----------------------------------------------------------------------- */
+
+.comments.is-site-disabled {
+  margin-top: 24px;
+  padding: 16px 0 4px;
+}

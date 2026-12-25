@@ -36,6 +36,17 @@ include __DIR__ . '/_top.php';
 ?>
 <link rel="stylesheet" href="<?php $options->pluginUrl('WiAdmin/assets/studio-builder.css?v=' . $cssVer); ?>">
 
+<div class="wi-card" style="margin-bottom:14px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;">
+    <div>
+        <strong>全新「主题设置中心」与「可视化自定义器」已上线</strong>
+        <div class="wi-help" style="margin-top:2px;">涵盖 11 大分组（基本/安全/SEO/布局5子项/高级筛选/搜索/登录注册/广告/邮件/优化/备份）与多端实时预览编排，与本页列表/文章页设置双向同步。</div>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <a class="wi-btn wi-btn-primary" href="<?php echo wiadmin_h(\Utils\Helper::url('WiAdmin/panels/theme-settings.php')); ?>">进入完整主题设置中心 ↗</a>
+        <a class="wi-btn" href="<?php echo wiadmin_h(\Utils\Helper::url('WiAdmin/panels/customizer.php')); ?>">打开可视化自定义器</a>
+    </div>
+</div>
+
 <nav class="wsb-tabs" aria-label="站点设置分类">
     <?php foreach ($tabs as $tKey => $tLabel): ?>
         <a href="<?php echo wiadmin_h(\Utils\Helper::url('WiAdmin/panels/settings.php') . '&tab=' . $tKey); ?>"<?php echo $activeTab === $tKey ? ' class="is-active"' : ''; ?>>

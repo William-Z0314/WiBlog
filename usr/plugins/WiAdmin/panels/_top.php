@@ -59,11 +59,13 @@ if (!function_exists('wiadmin_h')) {
 $wiCurrentPanel = basename((string) $request->get('panel', ''));
 $wiNavGroups = [
     '运营' => [
-        'dashboard.php'  => '总览',
-        'homepage.php'   => '主页组件',
-        'write-post.php' => '新版写作台',
-        'popups.php'     => '弹窗',
-        'menus.php'      => '菜单',
+        'dashboard.php'      => '总览',
+        'theme-settings.php' => '主题设置',
+        'customizer.php'     => '可视化自定义',
+        'homepage.php'       => '主页组件',
+        'write-post.php'     => '新版写作台',
+        'popups.php'         => '弹窗',
+        'menus.php'          => '菜单',
     ],
     '内容与商业' => [
         'coupons.php'    => '优惠码',

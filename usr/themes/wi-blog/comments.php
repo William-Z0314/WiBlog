@@ -8,6 +8,37 @@ if (!defined('__TYPECHO_ROOT_DIR__')) {
     exit;
 }
 
+if (!function_exists('wi_theme_options') && file_exists(__DIR__ . '/inc/theme-options.php')) {
+    require_once __DIR__ . '/inc/theme-options.php';
+}
+
+// 响应全站评论总开关（enable_site_comments）
+$siteCommentsEnabled = true;
+if (function_exists('wi_theme_opt')) {
+    $siteCommentsEnabled = (bool) wi_theme_opt('enable_site_comments', true);
+} else {
+    $adminClsCheck = function_exists('wi_admin_class') ? wi_admin_class() : null;
+    if ($adminClsCheck && method_exists($adminClsCheck, 'themeOptions')) {
+        try {
+            $themeOpts = $adminClsCheck::themeOptions();
+            if (is_array($themeOpts) && array_key_exists('enable_site_comments', $themeOpts)) {
+                $siteCommentsEnabled = (bool) $themeOpts['enable_site_comments'];
+            }
+        } catch (\Throwable $e) {
+            $siteCommentsEnabled = true;
+        }
+    }
+}
+
+if (!$siteCommentsEnabled) {
+    ?>
+    <section class="comments is-site-disabled" id="comments" aria-label="评论区已关闭">
+        <p class="comments-closed"><?php echo wi_icon('lock'); ?><span>本站评论功能已关闭。</span></p>
+    </section>
+    <?php
+    return;
+}
+
 if (!function_exists('wi_comment_avatar_initial')) {
     function wi_comment_avatar_initial($name)
     {
@@ -44,7 +75,8 @@ if (!function_exists('threadedComments')) {
             <div class="comment-item">
                 <div class="comment-avatar">
                     <?php if ($isAuthor): ?>
-                        <img class="comment-avatar-img" src="<?php echo wi_esc(wi_theme_image('assets/img/logo.svg')); ?>" alt="<?php echo wi_esc($authorLabel); ?>" width="36" height="36" loading="lazy">
+                        <?php $authorAvatarUrl = (function_exists('wi_custom_site_icon') && wi_custom_site_icon() !== '') ? wi_custom_site_icon() : (wi_theme_image('assets/img/logo.png') . '?v=' . wi_asset_ver('assets/img/logo.webp')); ?>
+                        <img class="comment-avatar-img" src="<?php echo wi_esc($authorAvatarUrl); ?>" alt="<?php echo wi_esc($authorLabel); ?>" width="36" height="36" loading="lazy">
                     <?php else: ?>
                         <span class="comment-avatar-monogram is-tone-<?php echo intval($colorIndex); ?>" aria-hidden="true"><?php echo wi_esc($initial); ?></span>
                     <?php endif; ?>

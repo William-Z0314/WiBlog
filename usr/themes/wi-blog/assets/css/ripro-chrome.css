@@ -1,0 +1,476 @@
+/* ==========================================================================
+ * WiBlog 全局外壳增强样式（ripro-chrome.css）
+ * 覆盖：双 Logo 暗黑切换、透明首页顶栏、导航徽章、语言切换、公告弹窗、
+ *       搜索分类下拉、4 列高级页脚、友链条、PC 悬浮栏、移动底栏、
+ *       归档多维筛选条、广告位、验证码与法律声明
+ * 收口将合入 core.min.css，严格遵循 tokens.css 语义变量
+ * ========================================================================== */
+
+/* --------------------------------------------------------------------------
+ * 亮暗双 Logo 无闪烁切换
+ * -------------------------------------------------------------------------- */
+
+.brand-logo-dark {
+  display: none;
+}
+
+html[data-theme="dark"] .brand.has-dark-logo .brand-logo-light,
+html[data-theme="dark"] .footer-logo.has-dark-logo .brand-logo-light {
+  display: none;
+}
+
+html[data-theme="dark"] .brand.has-dark-logo .brand-logo-dark,
+html[data-theme="dark"] .footer-logo.has-dark-logo .brand-logo-dark {
+  display: block;
+  background: transparent;
+  padding: 0;
+}
+
+/* 首页透明顶栏样式已迁至 ripro-home.css（仅首页按需加载） */
+
+/* --------------------------------------------------------------------------
+ * 菜单项徽章 / 角标
+ * -------------------------------------------------------------------------- */
+
+.nav-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 16px;
+  padding: 0 5px;
+  margin-left: 4px;
+  border-radius: var(--radius-xs);
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  vertical-align: middle;
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.nav-badge.is-primary { background: var(--accent); color: #ffffff; }
+.nav-badge.is-danger  { background: var(--danger); color: #ffffff; }
+.nav-badge.is-success { background: var(--success); color: #ffffff; }
+.nav-badge.is-warning { background: var(--warning); color: #ffffff; }
+.nav-badge.is-info    { background: var(--info); color: #ffffff; }
+
+/* --------------------------------------------------------------------------
+ * 顶栏轻量语言切换下拉
+ * -------------------------------------------------------------------------- */
+
+.wi-lang-wrap {
+  position: relative;
+}
+
+.wi-lang-btn {
+  gap: 3px;
+  width: auto;
+  min-width: 34px;
+  padding: 0 7px;
+}
+
+.wi-lang-code {
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.wi-lang-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 950;
+  min-width: 112px;
+  padding: 5px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+  display: none;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.wi-lang-wrap.is-open .wi-lang-menu {
+  display: flex;
+}
+
+.wi-lang-opt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font-size: 12.5px;
+  color: var(--text);
+  text-align: left;
+  transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
+}
+
+.wi-lang-opt:hover {
+  background: var(--surface-hover);
+  color: var(--ink);
+}
+
+.wi-lang-opt.is-active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* --------------------------------------------------------------------------
+ * 搜索浮层 & 搜索页分类下拉
+ * -------------------------------------------------------------------------- */
+
+.search-overlay-cat,
+.archive-search-cat {
+  height: 32px;
+  max-width: 132px;
+  padding: 0 24px 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--ink);
+  font-size: 12.5px;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.search-overlay-cat:focus,
+.archive-search-cat:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+/* --------------------------------------------------------------------------
+ * 高级页脚扩展（联系我们富文本 / 公安备案 / 首页友链条）
+ * -------------------------------------------------------------------------- */
+
+.footer-contact-rich {
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--dark-muted);
+}
+
+.footer-contact-rich img {
+  display: inline-block;
+  width: 78px;
+  height: 78px;
+  margin: 0 10px 8px 0;
+  border-radius: var(--radius-sm);
+  object-fit: cover;
+  vertical-align: top;
+}
+
+.footer-contact-rich a {
+  color: var(--dark-ink);
+  text-decoration: underline;
+}
+
+.footer-links-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding-top: 14px;
+  padding-bottom: 14px;
+  border-top: 1px solid var(--dark-border);
+  font-size: 12.5px;
+  color: var(--dark-muted);
+}
+
+.footer-links-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 600;
+  color: var(--dark-ink);
+  flex-shrink: 0;
+}
+
+.footer-links-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  list-style: none;
+}
+
+.footer-links-list a:hover {
+  color: #ffffff;
+}
+
+.footer-beian {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.footer-police {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--dark-muted);
+}
+
+.footer-police:hover {
+  color: var(--dark-ink);
+}
+
+/* --------------------------------------------------------------------------
+ * PC 端右下角快捷悬浮栏（.wi-rollbar）
+ * -------------------------------------------------------------------------- */
+
+.wi-rollbar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.wi-rollbar-item {
+  position: relative;
+}
+
+.wi-rollbar-tip {
+  position: absolute;
+  right: calc(100% + 10px);
+  top: 50%;
+  transform: translateY(-50%) translateX(4px);
+  padding: 5px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--dark-bg);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  box-shadow: var(--shadow-sm);
+  transition: opacity var(--t-fast) var(--ease), transform var(--t-fast) var(--ease);
+}
+
+.wi-rollbar-item:hover .wi-rollbar-tip,
+.wi-rollbar-item:focus-visible .wi-rollbar-tip {
+  opacity: 1;
+  transform: translateY(-50%) translateX(0);
+}
+
+@media (max-width: 767px) {
+  .wi-rollbar {
+    display: none;
+  }
+}
+
+/* --------------------------------------------------------------------------
+ * 移动端底部固定导航栏（.wi-m-navbar）
+ * -------------------------------------------------------------------------- */
+
+.wi-m-navbar {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  body.has-mobile-bar {
+    padding-bottom: calc(58px + env(safe-area-inset-bottom, 0px));
+  }
+
+  body.has-mobile-bar .float-tools {
+    bottom: calc(70px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .wi-m-navbar {
+    display: block;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 880;
+    background: rgba(255, 255, 255, 0.97);
+    border-top: 1px solid var(--border);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    box-shadow: 0 -2px 14px rgba(15, 23, 42, 0.06);
+  }
+
+  html[data-theme="dark"] .wi-m-navbar {
+    background: rgba(22, 25, 32, 0.97);
+    box-shadow: 0 -2px 14px rgba(0, 0, 0, 0.35);
+  }
+
+  .wi-m-navbar ul {
+    display: flex;
+    align-items: stretch;
+    justify-content: space-around;
+    list-style: none;
+    height: 54px;
+  }
+
+  .wi-m-navbar li {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .wi-m-navbar a,
+  .wi-m-navbar button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    width: 100%;
+    height: 100%;
+    padding: 4px 2px;
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1.1;
+  }
+
+  .wi-m-navbar .wi-icon {
+    width: 18px;
+    height: 18px;
+  }
+
+  .wi-m-navbar a.is-active,
+  .wi-m-navbar button:active {
+    color: var(--accent);
+    font-weight: 600;
+  }
+}
+
+/* --------------------------------------------------------------------------
+ * 全站公告弹窗
+ * -------------------------------------------------------------------------- */
+
+.wi-notify-modal .wi-modal-dialog {
+  max-width: 440px;
+}
+
+.wi-notify-modal .wi-modal-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.wi-notify-body {
+  font-size: 14px;
+  line-height: 1.75;
+  color: var(--text);
+}
+
+.wi-notify-body p + p {
+  margin-top: 10px;
+}
+
+.wi-notify-body img {
+  margin-top: 10px;
+  border-radius: var(--radius-md);
+}
+
+.wi-notify-body a {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.wi-notify-loading {
+  color: var(--muted);
+  text-align: center;
+  padding: 18px 0;
+}
+
+/* --------------------------------------------------------------------------
+ * 登录 / 注册弹窗验证码与用户协议
+ * -------------------------------------------------------------------------- */
+
+.wi-captcha-row {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.wi-captcha-row input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.wi-captcha-img-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  overflow: hidden;
+  flex-shrink: 0;
+  height: 38px;
+}
+
+.wi-captcha-img-btn img {
+  height: 36px;
+  width: 110px;
+  object-fit: cover;
+  display: block;
+}
+
+.wi-mail-captcha-btn {
+  height: 38px;
+  flex-shrink: 0;
+}
+
+.wi-auth-legal {
+  margin-top: 14px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.wi-auth-legal a {
+  color: var(--accent);
+}
+
+.wi-auth-legal a:hover {
+  text-decoration: underline;
+}
+
+/* 分类页高级多维筛选条已迁至 archive.css（仅归档/分类页按需加载） */
+
+/* --------------------------------------------------------------------------
+ * 响应式广告位（PC / 移动端隔离显示）
+ * -------------------------------------------------------------------------- */
+
+.wi-ad-slot {
+  margin: 16px 0;
+  text-align: center;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+}
+
+.wi-ad-slot img {
+  margin: 0 auto;
+  border-radius: var(--radius-md);
+}
+
+.wi-ad-mobile {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .wi-ad-pc:not(.is-all-devices) {
+    display: none;
+  }
+
+  .wi-ad-mobile {
+    display: block;
+  }
+}
+
+.wi-ad-mobile.is-all-devices {
+  display: block;
+}

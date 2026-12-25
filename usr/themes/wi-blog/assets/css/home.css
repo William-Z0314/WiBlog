@@ -207,12 +207,10 @@ html[data-theme="dark"] .hero-search-btn:hover {
   padding: 3px 9px;
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: var(--radius-xs);
-  background: rgba(15, 23, 42, 0.42);
-  color: rgba(255, 255, 255, 0.88);
+  background: rgba(15, 23, 42, 0.58);
+  color: rgba(255, 255, 255, 0.92);
   font-size: 12px;
   line-height: 1.35;
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
   transition:
     background-color var(--t-fast) var(--ease),
     border-color var(--t-fast) var(--ease),
@@ -411,6 +409,10 @@ a.activity-item:hover .activity-text strong {
   border: 1px solid var(--border);
 }
 
+html[data-theme="dark"] .activity-avatar {
+  background: rgba(255, 255, 255, 0.92);
+}
+
 .activity-kind {
   display: inline-flex;
   align-items: center;
@@ -562,62 +564,35 @@ html[data-theme="dark"] .cat-card {
 
 .cat-card-bg[style*="assets/img/cat-bg.jpg"] {
   background-image: image-set(
-    url("../img/cat-bg.webp") type("image/webp"),
-    url("../img/cat-bg.jpg") type("image/jpeg")
+    url("../img/cat-bg.webp?v=orig") type("image/webp"),
+    url("../img/cat-bg.jpg?v=orig") type("image/jpeg")
   ) !important;
 }
 
-/* 默认分类卡片背景（亮/暗主题自适应，保证浅色与暗色模式下高对比可读） */
+/* 默认分类卡片背景（原版暗色散景 cat-bg，亮/暗模式统一深色叠加 + 白色标题） */
 .cat-card.is-default-bg {
-  background-color: #eef3fb;
-  border-color: rgba(37, 99, 235, 0.16);
-}
-
-.cat-card.is-default-bg:hover {
-  border-color: rgba(37, 99, 235, 0.34);
+  background-color: var(--dark-bg);
 }
 
 .cat-card.is-default-bg .cat-card-bg {
-  background-image: url("../img/cat-bg-light.svg");
+  background-image: url("../img/cat-bg.jpg?v=orig");
+  background-image: image-set(
+    url("../img/cat-bg.webp?v=orig") type("image/webp"),
+    url("../img/cat-bg.jpg?v=orig") type("image/jpeg")
+  );
 }
 
 .cat-card.is-default-bg .cat-card-shade {
   background: linear-gradient(
     180deg,
-    rgba(255, 255, 255, 0.06) 0%,
-    rgba(241, 245, 249, 0.22) 100%
+    rgba(14, 17, 25, 0.42) 0%,
+    rgba(12, 14, 22, 0.66) 100%
   );
 }
 
 .cat-card.is-default-bg .cat-name {
-  color: var(--ink);
-  text-shadow: 0 1px 2px rgba(255, 255, 255, 0.78);
-}
-
-html[data-theme="dark"] .cat-card.is-default-bg {
-  background-color: #0e1526;
-  border-color: rgba(255, 255, 255, 0.10);
-}
-
-html[data-theme="dark"] .cat-card.is-default-bg:hover {
-  border-color: rgba(148, 163, 184, 0.30);
-}
-
-html[data-theme="dark"] .cat-card.is-default-bg .cat-card-bg {
-  background-image: url("../img/cat-bg-dark.svg");
-}
-
-html[data-theme="dark"] .cat-card.is-default-bg .cat-card-shade {
-  background: linear-gradient(
-    180deg,
-    rgba(10, 14, 24, 0.12) 0%,
-    rgba(10, 14, 24, 0.32) 100%
-  );
-}
-
-html[data-theme="dark"] .cat-card.is-default-bg .cat-name {
-  color: #f8fafc;
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
+  color: #ffffff;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
 }
 
 /* 自定义分类背景图（支持浅色/暗色分别配置 --cat-bg-light / --cat-bg-dark） */
@@ -842,13 +817,11 @@ html[data-theme="dark"] .cat-grid.is-custom-bg .cat-card.is-custom-bg-card .cat-
   padding: 3px 9px;
   border-radius: var(--radius-xs);
   border: 1px solid rgba(255, 255, 255, 0.16);
-  background: rgba(17, 24, 39, 0.78);
+  background: rgba(17, 24, 39, 0.84);
   color: #ffffff;
   font-size: 11.5px;
   font-weight: 600;
   line-height: 1.35;
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
 }
 
 .featured-main-body {
@@ -1419,11 +1392,18 @@ html[data-theme="dark"] .cat-grid.is-custom-bg .cat-card.is-custom-bg-card .cat-
 }
 
 .stat strong {
+  display: inline-block;
+  min-width: 2ch;
   font-size: 26px;
   font-weight: 700;
   line-height: 1.2;
   letter-spacing: -0.01em;
   color: #ffffff;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-num {
+  display: inline-block;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1722,8 +1702,6 @@ html[data-theme="dark"] .stats-panel.is-default-bg .stat + .stat::before {
   font-size: 11px;
   font-weight: 600;
   line-height: 1.35;
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
 }
 
 .post-card-badge.is-sticky {
