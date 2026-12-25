@@ -145,7 +145,8 @@
           display: flex;
 
           input[name="fieldNames[]"] {
-            height: 27px;
+            min-height: 28px;
+            height: auto;
             width: 150px;
             margin-right: 10px;
           }
@@ -174,7 +175,7 @@
       }
     }
 
-    select { height: 27px; }
+    select { min-height: 28px; height: auto; }
   }
 
   /**

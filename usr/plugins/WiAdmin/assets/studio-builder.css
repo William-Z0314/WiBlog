@@ -127,6 +127,7 @@ html[data-theme="dark"] .wsb-switch-track {
     border-radius: 6px;
     font-size: 13px;
     font-weight: 500;
+    line-height: 1.25;
     color: var(--wi-text, #18181b);
     text-decoration: none;
     transition: background 0.14s ease, color 0.14s ease;
@@ -578,7 +579,8 @@ html[data-theme="dark"] .wsb-ratio-box {
     border-radius: 8px;
     overflow: hidden;
     position: sticky;
-    top: 16px;
+    top: 70px;
+    z-index: 20;
 }
 .wsb-panel-head {
     display: flex;
@@ -875,8 +877,13 @@ html[data-theme="dark"] .wsb-ratio-box {
     border-radius: 6px;
     padding: 7px 10px;
     font-size: 13px;
+    line-height: 1.4;
     background: var(--wi-surface, #fff);
     color: var(--wi-text, #18181b);
+}
+.wsb-field select {
+    height: auto;
+    min-height: 34px;
 }
 .wsb-field input:focus,
 .wsb-field select:focus,
@@ -923,12 +930,14 @@ html[data-theme="dark"] .wsb-ratio-box {
     display: inline-flex;
     align-items: center;
     gap: 5px;
+    min-height: 24px;
     padding: 3px 9px;
     border-radius: 999px;
     background: var(--wi-primary-soft, #eff6ff);
     color: var(--wi-primary, #2563eb);
     font-size: 12px;
     font-weight: 500;
+    line-height: 1.3;
 }
 .wsb-tag-pill button {
     border: 0;
@@ -971,6 +980,11 @@ html[data-theme="dark"] .wsb-ratio-box {
 .wsb-stat-item-row select {
     padding: 5px 8px;
     font-size: 12.5px;
+    line-height: 1.35;
+}
+.wsb-stat-item-row select {
+    height: auto;
+    min-height: 30px;
 }
 .wsb-stat-item-ops {
     display: inline-flex;

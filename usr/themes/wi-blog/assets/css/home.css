@@ -123,6 +123,7 @@ html[data-theme="dark"] .hero-shade {
   background: transparent;
   color: #18181b;
   font-size: 14px;
+  line-height: normal;
 }
 
 .hero-search-input::placeholder {
@@ -360,7 +361,7 @@ html[data-theme="dark"] .hero.is-default-bg .hero-hot-tag:hover {
   color: var(--ticker-badge-ink);
   font-size: 12px;
   font-weight: 600;
-  line-height: 1;
+  line-height: 1.25;
   white-space: nowrap;
 }
 
@@ -687,9 +688,10 @@ html[data-theme="dark"] .cat-grid.is-custom-bg .cat-card.is-custom-bg-card .cat-
   justify-content: center;
   gap: 5px;
   max-width: 100%;
+  padding: 1px 0;
   font-size: 15px;
   font-weight: 600;
-  line-height: 1.3;
+  line-height: 1.45;
   color: #ffffff;
   text-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
   white-space: nowrap;
@@ -749,7 +751,7 @@ html[data-theme="dark"] .cat-grid.is-custom-bg .cat-card.is-custom-bg-card .cat-
   color: var(--text);
   font-size: 13px;
   font-weight: 500;
-  line-height: 1;
+  line-height: 1.25;
   white-space: nowrap;
   transition:
     background-color var(--t-fast) var(--ease),
@@ -1275,7 +1277,7 @@ html[data-theme="dark"] .cat-grid.is-custom-bg .cat-card.is-custom-bg-card .cat-
   color: var(--ink);
   font-size: 12px;
   font-weight: 600;
-  line-height: 1;
+  line-height: 1.25;
   transition:
     background-color var(--t-fast) var(--ease),
     border-color var(--t-fast) var(--ease),
@@ -1313,7 +1315,7 @@ html[data-theme="dark"] .cat-grid.is-custom-bg .cat-card.is-custom-bg-card .cat-
   color: #ffffff;
   font-size: 12px;
   font-weight: 600;
-  line-height: 1;
+  line-height: 1.25;
   white-space: nowrap;
   transition:
     background-color var(--t-fast) var(--ease),

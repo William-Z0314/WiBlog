@@ -5,8 +5,9 @@
   border:1px solid var(--wa-border, #e5e7eb);
 }
 .wi-theme-tab{
+  display:inline-flex;align-items:center;justify-content:center;
   flex:1 1 auto;min-width:110px;padding:8px 14px;border:0;border-radius:6px;background:transparent;
-  color:var(--wa-text, #4a5568);font-size:13px;font-weight:600;cursor:pointer;
+  color:var(--wa-text, #4a5568);font-size:13px;font-weight:600;line-height:1.25;cursor:pointer;
   transition:background .16s ease,color .16s ease,box-shadow .16s ease;
 }
 .wi-theme-tab:hover{color:var(--wa-ink, #18181b);background:var(--wa-surface-hover, rgba(0,0,0,.04));}

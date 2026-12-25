@@ -134,11 +134,18 @@ input[type="radio"] {
 
 /* --------------------------------------------------------------------------
  * 顶部导航栏重构（精准适配 Typecho 1.3 <header><nav><menu><li><menu> 结构）
+ * 全局 Admin 层级规范：
+ *   10-80   : 页面内吸顶栏 / 侧栏（.popup / .wsb-list-panel / .wi-studio-topbar）
+ *   150-200 : 页面内局部弹层（.dropdown-menu / .token-input-dropdown / #ui-datepicker-div）
+ *   1000+   : 全局顶栏（.typecho-head-nav 1000）及二级菜单（1050）
+ *   2000+   : 模态框 / Toast（.wmd-prompt-dialog 2000 / .wi-ed-modal-mask 9999 / .wsb-toast 9999）
+ *   TopLayer: 原生 <dialog> 与自定义下拉 .wi-cs-menu（popover="manual" / 2147483000）
  * ----------------------------------------------------------------------- */
 .typecho-head-nav {
   position: sticky;
   top: 0;
-  z-index: 500;
+  z-index: 1000 !important;
+  overflow: visible !important;
   padding: 0 20px !important;
   background: rgba(255, 255, 255, 0.94) !important;
   backdrop-filter: blur(10px);
@@ -154,9 +161,11 @@ html[data-theme="dark"] .typecho-head-nav {
   background: rgba(22, 25, 32, 0.94) !important;
 }
 
-/* 新版写作台自带吸顶顶栏，避免与全局顶栏双层重叠 */
+/* 新版写作台自带吸顶顶栏：顶栏不吸顶但必须保持 position: relative 以维持 z-index: 1000 层叠上下文，
+ * 避免 backdrop-filter 在 position: static 下产生 z-index: 0 孤立层叠上下文导致下拉菜单被 .wi-studio-topbar 遮挡 */
 body:has(.wi-studio-shell) .typecho-head-nav {
-  position: static;
+  position: relative;
+  z-index: 1000 !important;
 }
 
 /* 屏蔽 Typecho 官方版本更新提示横幅 */
@@ -171,6 +180,7 @@ body:has(.wi-studio-shell) .typecho-head-nav {
   display: flex;
   align-items: center;
   min-height: 54px;
+  overflow: visible;
   background: transparent !important;
 }
 
@@ -188,11 +198,13 @@ body:has(.wi-studio-shell) .typecho-head-nav {
   margin: 0;
   padding: 0;
   list-style: none;
+  overflow: visible;
   background: transparent !important;
 }
 
 .typecho-head-nav > nav > menu > li {
   position: relative;
+  overflow: visible;
   border: 0 !important;
   background: transparent !important;
   margin: 0 !important;
@@ -259,7 +271,7 @@ html[data-theme="dark"] .wi-admin-brand img {
   display: inline-flex !important;
   align-items: center;
   height: 34px !important;
-  line-height: 34px !important;
+  line-height: 1.2 !important;
   padding: 0 13px !important;
   border: 0 !important;
   border-radius: var(--wa-radius-sm) !important;
@@ -298,7 +310,7 @@ html[data-theme="dark"] .wi-admin-brand img {
   border: 1px solid var(--wa-border) !important;
   border-radius: var(--wa-radius-lg) !important;
   box-shadow: var(--wa-shadow-md) !important;
-  z-index: 600 !important;
+  z-index: 1050 !important;
   list-style: none;
 }
 
@@ -358,7 +370,7 @@ html[data-theme="dark"] .wi-admin-brand img {
   display: inline-flex !important;
   align-items: center;
   height: 30px !important;
-  line-height: 30px !important;
+  line-height: 1.2 !important;
   padding: 0 11px !important;
   margin: 0 !important;
   border: 1px solid var(--wa-border) !important;
@@ -456,7 +468,7 @@ html[data-theme="dark"] .wi-nav-theme-btn .wi-sun {
   display: inline-flex !important;
   align-items: center;
   height: 28px !important;
-  line-height: 28px !important;
+  line-height: 1.2 !important;
   padding: 0 12px !important;
   border-radius: var(--wa-radius-sm) !important;
   background: var(--wa-accent) !important;
@@ -586,7 +598,7 @@ button.primary:hover {
   color: #ffffff !important;
 }
 
-input[type="text"],
+input[type="text"]:not(.wi-title-input):not(.wi-slug-input):not(.wi-tag-draft):not([id^="token-input-"]),
 input[type="password"],
 input[type="email"],
 input[type="url"],
@@ -594,19 +606,28 @@ input[type="number"],
 input[type="search"],
 input[type="datetime-local"],
 select,
-textarea {
+textarea:not(.wi-editor-textarea) {
   background: var(--wa-surface) !important;
   color: var(--wa-ink) !important;
   border: 1px solid var(--wa-border-strong) !important;
   border-radius: var(--wa-radius-sm) !important;
   padding: 7px 10px;
   font-size: 13px;
+  line-height: 1.4;
+  box-sizing: border-box;
   transition: border-color 0.14s ease, box-shadow 0.14s ease;
 }
 
-input:focus,
+select {
+  height: auto !important;
+  min-height: 34px;
+  padding: 6px 10px;
+  line-height: 1.4;
+}
+
+input:not(.wi-title-input):not(.wi-tag-draft):not([id^="token-input-"]):focus,
 select:focus,
-textarea:focus {
+textarea:not(.wi-editor-textarea):focus {
   outline: none !important;
   border-color: var(--wa-accent) !important;
   box-shadow: 0 0 0 3px var(--wa-accent-soft) !important;
@@ -619,6 +640,316 @@ textarea:read-only,
 select:disabled {
   background: var(--wa-surface-2) !important;
   color: var(--wa-muted) !important;
+}
+
+/* ==========================================================================
+ * 统一系统级自定义下拉框（WiSelect，替代所有浏览器原生 <select> 弹窗）
+ * ======================================================================= */
+.wi-cs {
+  position: relative;
+  display: inline-flex;
+  align-items: stretch;
+  vertical-align: middle;
+  max-width: 100%;
+  box-sizing: border-box;
+  font-family: var(--wa-font);
+}
+
+.wi-cs--block {
+  display: flex;
+  width: 100%;
+}
+
+.wi-cs--auto {
+  display: inline-flex;
+  min-width: 180px;
+  max-width: 100%;
+}
+
+.wi-cs--inline {
+  display: inline-flex;
+  width: auto;
+  min-width: 108px;
+}
+
+.wi-cs > select.wi-cs-native {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 1px !important;
+  height: 1px !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+  overflow: hidden !important;
+  clip: rect(0 0 0 0) !important;
+}
+
+.wi-cs-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 34px;
+  height: auto;
+  padding: 6px 10px;
+  margin: 0;
+  border: 1px solid var(--wa-border-strong);
+  border-radius: var(--wa-radius-sm);
+  background: var(--wa-surface);
+  color: var(--wa-ink);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+  box-sizing: border-box;
+  user-select: none;
+  transition: border-color 0.14s ease, background-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.wi-cs-trigger:hover:not(:disabled) {
+  border-color: var(--wa-accent);
+  background: var(--wa-surface);
+}
+
+.wi-cs-trigger:focus-visible,
+.wi-cs.is-open > .wi-cs-trigger {
+  outline: none;
+  border-color: var(--wa-accent);
+  box-shadow: 0 0 0 3px var(--wa-accent-soft);
+}
+
+.wi-cs.is-disabled > .wi-cs-trigger,
+.wi-cs-trigger:disabled {
+  background: var(--wa-surface-2);
+  color: var(--wa-muted);
+  border-color: var(--wa-border);
+  cursor: not-allowed;
+  opacity: 0.78;
+}
+
+.wi-cs--sm > .wi-cs-trigger {
+  min-height: 30px;
+  padding: 4px 8px;
+  font-size: 12.5px;
+  gap: 6px;
+}
+
+.wi-cs-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.35;
+}
+
+.wi-cs-caret {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  color: var(--wa-muted);
+  transition: transform 0.16s ease, color 0.14s ease;
+}
+
+.wi-cs.is-open > .wi-cs-trigger .wi-cs-caret {
+  transform: rotate(180deg);
+  color: var(--wa-accent);
+}
+
+/* 弹层菜单（支持 Top Layer popover="manual" 与 fixed 降级） */
+.wi-cs-menu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 5px;
+  z-index: 2147483000;
+  box-sizing: border-box;
+  background: var(--wa-surface);
+  color: var(--wa-ink);
+  border: 1px solid var(--wa-border);
+  border-radius: var(--wa-radius-lg);
+  box-shadow: var(--wa-shadow-md);
+  font-family: var(--wa-font);
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  outline: none;
+  display: none;
+}
+
+.wi-cs-menu[popover] {
+  inset: auto;
+  margin: 0;
+  padding: 5px;
+  border: 1px solid var(--wa-border);
+  background: var(--wa-surface);
+  color: var(--wa-ink);
+}
+
+.wi-cs-menu.is-open,
+.wi-cs-menu:popover-open {
+  display: block;
+  animation: wiCsPopIn 0.12s ease-out;
+}
+
+@keyframes wiCsPopIn {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.wi-cs-menu[data-placement="top"].is-open,
+.wi-cs-menu[data-placement="top"]:popover-open {
+  animation-name: wiCsPopInUp;
+}
+
+@keyframes wiCsPopInUp {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wi-cs-menu.is-open,
+  .wi-cs-menu:popover-open {
+    animation: none;
+  }
+}
+
+.wi-cs-group-label {
+  padding: 6px 10px 3px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--wa-muted);
+  letter-spacing: 0.02em;
+  user-select: none;
+}
+
+.wi-cs-group-label:not(:first-child) {
+  margin-top: 4px;
+  border-top: 1px solid var(--wa-border-subtle);
+  padding-top: 7px;
+}
+
+.wi-cs-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: var(--wa-radius-sm);
+  color: var(--wa-text);
+  font-size: 13px;
+  line-height: 1.4;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 0.1s ease, color 0.1s ease;
+}
+
+.wi-cs-option:hover:not(.is-disabled),
+.wi-cs-option.is-active:not(.is-disabled) {
+  background: var(--wa-surface-hover);
+  color: var(--wa-ink);
+}
+
+.wi-cs-option.is-selected {
+  background: var(--wa-accent-soft);
+  color: var(--wa-accent);
+  font-weight: 600;
+}
+
+.wi-cs-option.is-selected.is-active,
+.wi-cs-option.is-selected:hover {
+  background: var(--wa-accent-soft);
+  color: var(--wa-accent);
+}
+
+.wi-cs-option.is-disabled {
+  color: var(--wa-subtle);
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.wi-cs-opt-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wi-cs-check {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  color: var(--wa-accent);
+  opacity: 0;
+}
+
+.wi-cs-option.is-selected .wi-cs-check {
+  opacity: 1;
+}
+
+/* 行内句子中的下拉框（评论设置 / 阅读设置） */
+.typecho-option span .wi-cs {
+  margin: 0 4px;
+  vertical-align: middle;
+}
+
+.typecho-option span .wi-cs > .wi-cs-trigger {
+  min-height: 28px;
+  padding: 3px 8px;
+  font-size: 12.5px;
+}
+
+/* 列表筛选栏统一高度（输入框 + 自定义下拉 + 按钮完全齐平） */
+.typecho-list-operate .search input[type="text"],
+.typecho-list-operate .search input.text-s {
+  height: 32px !important;
+  padding: 0 10px !important;
+  line-height: 1.4 !important;
+  box-sizing: border-box;
+}
+
+.typecho-list-operate .search .wi-cs > .wi-cs-trigger,
+.typecho-list-operate .search select {
+  height: 32px !important;
+  min-height: 32px !important;
+  padding: 0 10px !important;
+  font-size: 13px;
+}
+
+.typecho-list-operate .search .btn.btn-s {
+  height: 32px !important;
+}
+
+.typecho-list-operate .dropdown-menu li.multiline {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px !important;
+}
+
+.typecho-list-operate .dropdown-menu li.multiline .wi-cs {
+  min-width: 120px;
 }
 
 /* 选项卡 */
@@ -640,9 +971,10 @@ select:disabled {
 .typecho-option-tabs li a {
   display: inline-flex !important;
   align-items: center;
+  justify-content: center;
   gap: 5px;
   height: 32px !important;
-  line-height: 32px !important;
+  line-height: 1.2 !important;
   padding: 0 13px !important;
   border: 1px solid var(--wa-border) !important;
   border-radius: var(--wa-radius-sm) !important;
@@ -991,6 +1323,7 @@ html[data-theme="dark"] body.body-100 {
   border-radius: var(--wa-radius-md) !important;
   box-shadow: var(--wa-shadow-md) !important;
   padding: 4px !important;
+  z-index: 150 !important;
 }
 
 .typecho-list-operate .dropdown-menu li a {
@@ -1299,14 +1632,86 @@ div.token-input-dropdown,
 div.token-input-dropdown ul li,
 #ui-datepicker-div {
   background: var(--wa-surface) !important;
-  border-color: var(--wa-border) !important;
+  border-color: var(--wa-border-strong) !important;
+  color: var(--wa-ink) !important;
+}
+
+ul.token-input-list {
+  display: flex !important;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 8px !important;
+  min-height: 36px;
+  border-radius: var(--wa-radius-sm) !important;
+}
+
+ul.token-input-list li {
+  margin: 0 !important;
+}
+
+ul.token-input-list li.token-input-input-token {
+  flex: 1 1 80px;
+  min-width: 70px;
+  padding: 0 !important;
+}
+
+ul.token-input-list li input {
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 2px 0 !important;
+  margin: 0 !important;
+  height: auto !important;
+  min-height: 24px;
+  line-height: 1.4 !important;
   color: var(--wa-ink) !important;
 }
 
 li.token-input-token {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 6px;
+  height: auto !important;
+  min-height: 24px;
+  line-height: 1.3 !important;
+  padding: 3px 8px !important;
+  text-align: left !important;
   background: var(--wa-accent-soft) !important;
   color: var(--wa-accent) !important;
+  border: 1px solid var(--wa-accent-line);
   border-radius: var(--wa-radius-xs);
+}
+
+li.token-input-token p {
+  float: none !important;
+  display: inline !important;
+  margin: 0 !important;
+  line-height: 1.3 !important;
+}
+
+li.token-input-token span {
+  display: inline-flex;
+  align-items: center;
+  color: var(--wa-accent) !important;
+  opacity: 0.72;
+  line-height: 1 !important;
+}
+
+li.token-input-token span:hover {
+  opacity: 1;
+}
+
+div.token-input-dropdown {
+  z-index: 150 !important;
+}
+
+#ui-datepicker-div {
+  z-index: 200 !important;
+}
+
+.wmd-prompt-dialog {
+  z-index: 2000 !important;
 }
 
 div.token-input-dropdown ul li.token-input-selected-dropdown-item,
@@ -1325,6 +1730,24 @@ div.token-input-dropdown ul li.token-input-selected-dropdown-item,
   border: 1px solid var(--wa-border) !important;
   border-radius: var(--wa-radius-md) !important;
   padding: 12px 14px !important;
+}
+
+.typecho-post-area #custom-field .fields .field .field-name {
+  align-items: center;
+  gap: 8px;
+}
+
+.typecho-post-area #custom-field .fields .field .field-name input[name="fieldNames[]"] {
+  height: auto !important;
+  min-height: 30px;
+  padding: 5px 8px !important;
+  line-height: 1.4;
+  margin-right: 0 !important;
+}
+
+.typecho-post-area #custom-field select {
+  height: auto !important;
+  min-height: 30px;
 }
 
 .wmd-button-row {
@@ -1392,6 +1815,8 @@ div.token-input-dropdown ul li.token-input-selected-dropdown-item,
     padding: 0 !important;
   }
   .typecho-head-nav > nav {
+    overflow-y: auto;
+    z-index: 1000;
     background: var(--wa-surface) !important;
     border-bottom: 1px solid var(--wa-border);
   }

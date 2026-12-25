@@ -182,6 +182,7 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   overflow-x: hidden;
+  overflow-x: clip;
 }
 
 .site-main {
@@ -351,7 +352,7 @@ ol {
   border-radius: var(--radius-sm);
   font-size: 13.5px;
   font-weight: 600;
-  line-height: 1;
+  line-height: 1.25;
   white-space: nowrap;
   transition:
     background-color var(--t-fast) var(--ease),
@@ -412,7 +413,7 @@ ol {
   background: var(--surface-2);
   color: var(--text);
   font-size: 12.5px;
-  line-height: 1.3;
+  line-height: 1.4;
   transition:
     background-color var(--t-fast) var(--ease),
     border-color var(--t-fast) var(--ease),
@@ -822,13 +823,18 @@ html[data-theme="dark"] .is-default-thumb::before {
 
 .wi-modal-tab {
   flex: 1 1 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   height: 40px;
+  padding: 0 12px;
   border: 0;
   border-bottom: 2px solid transparent;
   background: transparent;
   color: var(--muted);
   font-size: 13.5px;
   font-weight: 600;
+  line-height: 1.3;
   transition: color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease);
 }
 
@@ -863,6 +869,7 @@ html[data-theme="dark"] .is-default-thumb::before {
   background: var(--surface-2);
   color: var(--ink);
   font-size: 13.5px;
+  line-height: normal;
   transition: border-color var(--t-fast) var(--ease), background-color var(--t-fast) var(--ease);
 }
 
@@ -889,6 +896,234 @@ html[data-theme="dark"] .is-default-thumb::before {
 
 body.wi-modal-open {
   overflow: hidden;
+}
+
+/* ==========================================================================
+ * 前台统一自定义下拉选择框（.wi-cs，自动增强原生 <select>，支持 Light/Dark 双模式）
+ * ========================================================================== */
+
+.wi-cs {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-width: 0;
+}
+
+.wi-cs.is-inline {
+  display: inline-block;
+  width: auto;
+}
+
+.wi-cs-native-hidden {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0 0 0 0) !important;
+  clip-path: inset(50%) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+  pointer-events: none !important;
+}
+
+.wi-cs-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 10px 6px 11px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color var(--t-fast) var(--ease),
+    background-color var(--t-fast) var(--ease),
+    box-shadow var(--t-fast) var(--ease);
+}
+
+.wi-cs-trigger:hover:not(:disabled) {
+  border-color: var(--accent-line);
+  background: var(--surface);
+}
+
+.wi-cs-trigger:focus-visible,
+.wi-cs.is-open .wi-cs-trigger {
+  outline: none;
+  border-color: var(--accent);
+  background: var(--surface);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.wi-cs-trigger:disabled {
+  opacity: 0.56;
+  cursor: not-allowed;
+  background: var(--surface-2);
+}
+
+.wi-cs-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.35;
+}
+
+.wi-cs-caret {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 15px;
+  height: 15px;
+  color: var(--muted);
+  transition: transform var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
+}
+
+.wi-cs-caret svg {
+  width: 14px;
+  height: 14px;
+  display: block;
+}
+
+.wi-cs.is-open .wi-cs-caret {
+  transform: rotate(180deg);
+  color: var(--accent);
+}
+
+.wi-cs-menu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  z-index: 10100;
+  padding: 5px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-md);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  box-sizing: border-box;
+  opacity: 0;
+  transform: translateY(-4px);
+  transition:
+    opacity var(--t-fast) var(--ease),
+    transform var(--t-fast) var(--ease);
+}
+
+.wi-cs-menu[hidden] {
+  display: none !important;
+}
+
+.wi-cs-menu.is-above {
+  transform: translateY(4px);
+}
+
+.wi-cs-menu.is-open {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.wi-cs-menu:focus {
+  outline: none;
+}
+
+.wi-cs-group-label {
+  padding: 6px 10px 4px;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--muted);
+  user-select: none;
+}
+
+.wi-cs-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 32px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color var(--t-fast) var(--ease),
+    color var(--t-fast) var(--ease);
+}
+
+.wi-cs-option:hover,
+.wi-cs-option.is-active {
+  background: var(--surface-hover);
+  color: var(--ink);
+}
+
+.wi-cs-option.is-selected {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.wi-cs-option.is-selected.is-active,
+.wi-cs-option.is-selected:hover {
+  background: var(--accent-soft);
+  color: var(--accent-hover);
+}
+
+.wi-cs-option.is-disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+.wi-cs-option-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.35;
+}
+
+.wi-cs-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+  color: var(--accent);
+  opacity: 0;
+}
+
+.wi-cs-check svg {
+  width: 14px;
+  height: 14px;
+  display: block;
+}
+
+.wi-cs-option.is-selected .wi-cs-check {
+  opacity: 1;
 }
 
 /* ==========================================================================

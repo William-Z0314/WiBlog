@@ -202,8 +202,14 @@
     border: 1px solid var(--wa-border-strong, #d1d5db);
     border-radius: 5px;
     font-size: 13px;
+    line-height: 1.4;
     color: var(--wa-ink, #111827);
     background: var(--wa-surface, #ffffff);
+}
+
+.wi-ed-field select {
+    height: auto;
+    min-height: 32px;
 }
 
 .wi-ed-field textarea {
