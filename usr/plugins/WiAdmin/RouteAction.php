@@ -16,6 +16,7 @@ if (!defined('__TYPECHO_ROOT_DIR__')) {
  * WiAdmin 公开路由入口：
  * - /sitemap.xml  -> RouteAction::sitemap()
  * - /go/[slug]    -> RouteAction::go()
+ * - /go-link      -> RouteAction::goLink()
  */
 class RouteAction extends Base
 {
@@ -74,6 +75,102 @@ class RouteAction extends Base
 
         $html = $this->renderInterstitial($link, $targetUrl);
         $this->response->throwContent($html, 'text/html; charset=utf-8');
+    }
+
+    /**
+     * 外链白名单安全中转页：/go-link?u=<url_safe_base64>&sig=<hmac24>
+     * 严格验签 + 仅允许 http/https + HTML 转义，彻底杜绝反射 XSS 与开放跳转钓鱼。
+     */
+    public function goLink(): void
+    {
+        $u = trim((string) $this->request->get('u', ''));
+        $sig = trim((string) $this->request->get('sig', ''));
+
+        if ($u === '' || $sig === '' || strlen($u) > 2048 || !preg_match('/^[A-Za-z0-9\-_]+$/', $u) || !preg_match('/^[a-fA-F0-9]{24}$/', $sig)) {
+            throw new WidgetException('外链参数无效或签名缺失', 403);
+        }
+
+        $expected = substr(hash_hmac('sha256', $u, Db::securityKey()), 0, 24);
+        if (!hash_equals($expected, strtolower($sig))) {
+            throw new WidgetException('外链签名校验失败', 403);
+        }
+
+        $b64 = strtr($u, '-_', '+/');
+        $pad = strlen($b64) % 4;
+        if ($pad > 0) {
+            $b64 .= str_repeat('=', 4 - $pad);
+        }
+        $targetUrl = base64_decode($b64, true);
+        if (!is_string($targetUrl)) {
+            throw new WidgetException('外链地址解码失败', 400);
+        }
+        $targetUrl = trim($targetUrl);
+        $parsed = @parse_url($targetUrl);
+        $scheme = is_array($parsed) ? strtolower((string) ($parsed['scheme'] ?? '')) : '';
+        $host = is_array($parsed) ? trim((string) ($parsed['host'] ?? '')) : '';
+        if (($scheme !== 'http' && $scheme !== 'https') || $host === '' || preg_match('/[\x00-\x1F\x7F\s<>"\']/', $targetUrl)) {
+            throw new WidgetException('目标外链协议或格式不被允许', 400);
+        }
+
+        $this->response->setHeader('X-Robots-Tag', 'noindex, nofollow');
+        $this->response->setHeader('Referrer-Policy', 'no-referrer-when-downgrade');
+        $this->response->setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+        $this->response->setHeader('X-Content-Type-Options', 'nosniff');
+
+        $html = $this->renderGoLinkPage($targetUrl, $host);
+        $this->response->throwContent($html, 'text/html; charset=utf-8');
+    }
+
+    private function renderGoLinkPage(string $targetUrl, string $host): string
+    {
+        $siteTitle = htmlspecialchars((string) $this->options->title, ENT_QUOTES, 'UTF-8');
+        $siteUrl = htmlspecialchars((string) $this->options->siteUrl, ENT_QUOTES, 'UTF-8');
+        $escHost = htmlspecialchars($host, ENT_QUOTES, 'UTF-8');
+        $escUrl = htmlspecialchars($targetUrl, ENT_QUOTES, 'UTF-8');
+
+        return <<<HTML
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>即将离开 {$siteTitle} - 安全跳转提示</title>
+<style>
+:root{--bg:#f5f7fa;--card:#ffffff;--border:#e5e7eb;--text:#111827;--muted:#6b7280;--accent:#2563eb;--accent-hover:#1d4ed8;--warn-bg:#fffbeb;--warn-bd:#fde68a;--warn-fg:#92400e;}
+@media (prefers-color-scheme:dark){:root{--bg:#0f172a;--card:#1e293b;--border:#334155;--text:#f1f5f9;--muted:#94a3b8;--accent:#3b82f6;--accent-hover:#60a5fa;--warn-bg:rgba(245,158,11,.12);--warn-bd:rgba(245,158,11,.35);--warn-fg:#fcd34d;}}
+html[data-theme="dark"]{--bg:#0f172a;--card:#1e293b;--border:#334155;--text:#f1f5f9;--muted:#94a3b8;--accent:#3b82f6;--accent-hover:#60a5fa;--warn-bg:rgba(245,158,11,.12);--warn-bd:rgba(245,158,11,.35);--warn-fg:#fcd34d;}
+html[data-theme="light"]{--bg:#f5f7fa;--card:#ffffff;--border:#e5e7eb;--text:#111827;--muted:#6b7280;--accent:#2563eb;--accent-hover:#1d4ed8;--warn-bg:#fffbeb;--warn-bd:#fde68a;--warn-fg:#92400e;}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;background:var(--bg);color:var(--text);font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"PingFang SC","Microsoft YaHei",sans-serif}
+.gl-card{width:100%;max-width:500px;background:var(--card);border:1px solid var(--border);border-radius:12px;padding:28px 26px;box-shadow:0 12px 32px rgba(15,23,42,.08)}
+.gl-site{font-size:12px;color:var(--muted);text-decoration:none;display:inline-block;margin-bottom:10px}
+h1{font-size:18px;line-height:1.4;margin:0 0 10px}
+.gl-warn{padding:10px 12px;border-radius:8px;background:var(--warn-bg);border:1px solid var(--warn-bd);color:var(--warn-fg);font-size:13px;margin:0 0 14px}
+.gl-url{padding:10px 12px;border-radius:8px;background:var(--bg);border:1px solid var(--border);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;word-break:break-all;color:var(--text);margin-bottom:18px}
+.gl-actions{display:flex;gap:10px;align-items:center}
+.gl-btn{display:inline-flex;align-items:center;justify-content:center;padding:9px 18px;border-radius:8px;font-size:13px;font-weight:500;text-decoration:none;border:1px solid var(--border);color:var(--text);background:transparent;cursor:pointer}
+.gl-btn-primary{background:var(--accent);border-color:var(--accent);color:#fff;flex:1}
+.gl-btn-primary:hover{background:var(--accent-hover)}
+</style>
+<script>
+try{var t=localStorage.getItem('wi-theme');if(t==='dark'||t==='light'){document.documentElement.setAttribute('data-theme',t);}}catch(e){}
+</script>
+</head>
+<body>
+<main class="gl-card">
+  <a class="gl-site" href="{$siteUrl}">{$siteTitle} · 外链安全提示</a>
+  <h1>即将离开本站前往第三方站点</h1>
+  <p class="gl-warn">目标域名为 <strong>{$escHost}</strong>，不属于本站受控范围，请注意保护个人账号与财产安全。</p>
+  <div class="gl-url">{$escUrl}</div>
+  <div class="gl-actions">
+    <a class="gl-btn gl-btn-primary" href="{$escUrl}" rel="nofollow noopener noreferrer">继续访问</a>
+    <a class="gl-btn" href="{$siteUrl}" onclick="if(history.length>1){history.back();return false;}">返回上一页</a>
+  </div>
+</main>
+</body>
+</html>
+HTML;
     }
 
     private function buildSitemapXml(): string

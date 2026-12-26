@@ -227,6 +227,113 @@ class ThemeOptionsService
 
             // 预留纯博客模式标识（暂缓商城）
             'shop_mode' => 'close',
+
+            // 11. Van 功能增强（默认全关，零性能与视觉突变）
+            'van_enhance' => [
+                'logo_shine'           => false,
+                'header_vip_btn'       => false,
+                'header_vip_url'       => '/vip-prices',
+                'illust_popup'         => false,
+                'illust_popup_img'     => '',
+                'illust_popup_title'   => '',
+                'illust_popup_html'    => '',
+                'copy_notice'          => false,
+                'copy_notice_text'     => '转载请务必保留原文链接，申明来源，谢谢合作！',
+                'copy_notice_min_len'  => 20,
+                'tag_title_suffix_on'  => false,
+                'tag_title_suffix'     => '',
+                'leave_title_on'       => false,
+                'leave_title_text'     => '',
+                'random_views_on'      => false,
+                'random_views_max'     => 20,
+                'delete_post_media'    => false,
+                'auto_tag_on_publish'  => false,
+                'barrage_on'           => false,
+                'barrage_max_rows'     => 3,
+                'barrage_bg_color'     => 'rgba(15,23,42,0.72)',
+                'go_link_on'           => false,
+                'go_link_whitelist'    => '',
+                'footer_promo_on'      => false,
+                'footer_promo_single'  => false,
+                'footer_promo_tag'     => 'NEW',
+                'footer_promo_title'   => '',
+                'footer_promo_btn'     => '查看详情',
+                'footer_promo_url'     => '',
+            ],
+
+            // 12. Van 网站防复制保护（12 项）
+            'van_protect' => [
+                'disable_right_click'  => false,
+                'disable_select_text'  => false,
+                'disable_drag_image'   => false,
+                'disable_devtools'     => false,
+                'disable_print'        => false,
+                'disable_view_source'  => false,
+                'disable_save_page'    => false,
+                'disable_select_all'   => false,
+                'disable_copy'         => false,
+                'disable_cut'          => false,
+                'exempt_admin'         => true,
+                'exempt_logged_in'     => false,
+            ],
+
+            // 13. Van 特效美化（全零外链）
+            'van_beautify' => [
+                'custom_cursor'        => false,
+                'cursor_default_url'   => '',
+                'cursor_hover_url'     => '',
+                'mouse_follow'         => false,
+                'click_boom'           => false,
+                'click_love'           => false,
+                'cherry_fall'          => false,
+                'custom_scrollbar'     => false,
+                'text_input_boom'      => false,
+            ],
+
+            // 14. Van 独立页面配置
+            'van_pages' => [
+                'notice_head_on'       => true,
+                'notice_head_bg'       => '',
+                'notice_head_subtitle' => '',
+                'notice_items'         => [],
+                'qq_head_on'           => true,
+                'qq_head_bg'           => '',
+                'qq_head_subtitle'     => '',
+                'qq_groups'            => [],
+                'qq_footer_notes'      => [],
+                'service_bg'           => '',
+                'service_title'        => '',
+                'service_subtitle'     => '',
+                'service_sales_title'  => '销售与售后咨询',
+                'service_sales_list'   => [],
+                'service_biz_title'    => '商务与合作咨询',
+                'service_biz_list'     => [],
+                'vip1_bg'              => '',
+                'vip1_highlights'      => [],
+                'vip1_plans'           => [],
+                'vip1_perks_title'     => '会员尊享特权',
+                'vip1_perks_desc'      => '',
+                'vip1_perks'           => [],
+                'vip1_faq_title'       => '常见问题',
+                'vip1_faq_desc'        => '',
+                'vip1_faqs'            => [],
+                'vip2_bg'              => '',
+                'vip2_hero_img'        => '',
+                'vip2_hero'            => [],
+                'vip2_plans_title'     => '会员价格',
+                'vip2_plans_desc'      => '',
+                'vip2_plans'           => [],
+                'vip2_perks_title'     => '会员尊享特权',
+                'vip2_perks_desc'      => '',
+                'vip2_perks'           => [],
+                'vip2_faq_title'       => '常见问题',
+                'vip2_faq_desc'        => '',
+                'vip2_faqs'            => [],
+                'vip2_side_title'      => '特权说明',
+                'vip2_side_btn'        => '开通会员',
+                'vip2_side_url'        => '/vip-prices',
+                'vip2_side_items'      => [],
+            ],
         ];
     }
 
@@ -445,6 +552,12 @@ class ThemeOptionsService
 
         // 固定非商城纯博客模式占位
         $out['shop_mode'] = 'close';
+
+        // 11-14. Van 子主题 4 组扩展设置清洗
+        $out['van_enhance'] = self::sanitizeVanEnhance($raw['van_enhance'] ?? [], $def['van_enhance']);
+        $out['van_protect'] = self::sanitizeVanProtect($raw['van_protect'] ?? [], $def['van_protect']);
+        $out['van_beautify'] = self::sanitizeVanBeautify($raw['van_beautify'] ?? [], $def['van_beautify']);
+        $out['van_pages'] = self::sanitizeVanPages($raw['van_pages'] ?? [], $def['van_pages']);
 
         return $out;
     }
@@ -816,10 +929,366 @@ class ThemeOptionsService
         if ($color === '') {
             return '';
         }
-        if (preg_match('/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/', $color)) {
+        if (preg_match('/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/', $color)) {
             return strtolower($color);
         }
         return '';
+    }
+
+    private static function sanitizeCssColor(string $color, string $default = ''): string
+    {
+        $c = trim($color);
+        if ($c === '') {
+            return $default;
+        }
+        if (preg_match('/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/', $c)) {
+            return strtolower($c);
+        }
+        if (preg_match('/^rgba?\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}(?:\s*,\s*(?:0|1|0?\.\d+))?\s*\)$/', $c)) {
+            return $c;
+        }
+        return $default;
+    }
+
+    private static function sanitizeVanEnhance($raw, array $def): array
+    {
+        if (!is_array($raw)) {
+            return $def;
+        }
+        $out = $def;
+        $bools = [
+            'logo_shine', 'header_vip_btn', 'illust_popup', 'copy_notice',
+            'tag_title_suffix_on', 'leave_title_on', 'random_views_on',
+            'delete_post_media', 'auto_tag_on_publish', 'barrage_on',
+            'go_link_on', 'footer_promo_on', 'footer_promo_single',
+        ];
+        foreach ($bools as $k) {
+            if (array_key_exists($k, $raw)) {
+                $out[$k] = self::toBool($raw[$k], (bool) $def[$k]);
+            }
+        }
+        $out['header_vip_url'] = self::sanitizeUrl((string) ($raw['header_vip_url'] ?? $def['header_vip_url']));
+        if ($out['header_vip_url'] === '') {
+            $out['header_vip_url'] = '/vip-prices';
+        }
+        $out['illust_popup_img'] = self::sanitizeUrl((string) ($raw['illust_popup_img'] ?? ''));
+        $out['illust_popup_title'] = mb_substr(trim((string) ($raw['illust_popup_title'] ?? '')), 0, 120, 'UTF-8');
+        $out['illust_popup_html'] = self::sanitizeBasicHtml((string) ($raw['illust_popup_html'] ?? ''), 10000);
+        $out['copy_notice_text'] = mb_substr(trim((string) ($raw['copy_notice_text'] ?? $def['copy_notice_text'])), 0, 200, 'UTF-8');
+        $out['copy_notice_min_len'] = max(1, min(500, (int) ($raw['copy_notice_min_len'] ?? $def['copy_notice_min_len'])));
+        $out['tag_title_suffix'] = mb_substr(trim((string) ($raw['tag_title_suffix'] ?? '')), 0, 60, 'UTF-8');
+        $out['leave_title_text'] = mb_substr(trim((string) ($raw['leave_title_text'] ?? '')), 0, 100, 'UTF-8');
+        $out['random_views_max'] = max(1, min(500, (int) ($raw['random_views_max'] ?? $def['random_views_max'])));
+        $out['barrage_max_rows'] = max(1, min(8, (int) ($raw['barrage_max_rows'] ?? $def['barrage_max_rows'])));
+        $out['barrage_bg_color'] = self::sanitizeCssColor((string) ($raw['barrage_bg_color'] ?? ''), (string) $def['barrage_bg_color']);
+        $wlLines = [];
+        foreach (preg_split('/[\r\n,;]+/', (string) ($raw['go_link_whitelist'] ?? '')) ?: [] as $line) {
+            $dom = strtolower(trim($line));
+            $dom = (string) preg_replace('#^https?://#i', '', $dom);
+            $dom = trim(explode('/', $dom)[0] ?? '');
+            if ($dom !== '' && preg_match('/^[a-z0-9.\-]{2,120}$/', $dom) && !in_array($dom, $wlLines, true)) {
+                $wlLines[] = $dom;
+                if (count($wlLines) >= 200) {
+                    break;
+                }
+            }
+        }
+        $out['go_link_whitelist'] = implode("\n", $wlLines);
+        $out['footer_promo_tag'] = mb_substr(trim((string) ($raw['footer_promo_tag'] ?? $def['footer_promo_tag'])), 0, 20, 'UTF-8');
+        $out['footer_promo_title'] = mb_substr(trim((string) ($raw['footer_promo_title'] ?? '')), 0, 160, 'UTF-8');
+        $out['footer_promo_btn'] = mb_substr(trim((string) ($raw['footer_promo_btn'] ?? $def['footer_promo_btn'])), 0, 40, 'UTF-8');
+        $out['footer_promo_url'] = self::sanitizeUrl((string) ($raw['footer_promo_url'] ?? ''));
+        return $out;
+    }
+
+    private static function sanitizeVanProtect($raw, array $def): array
+    {
+        if (!is_array($raw)) {
+            return $def;
+        }
+        $out = $def;
+        foreach ($def as $k => $v) {
+            if (array_key_exists($k, $raw)) {
+                $out[$k] = self::toBool($raw[$k], (bool) $v);
+            }
+        }
+        return $out;
+    }
+
+    private static function sanitizeVanBeautify($raw, array $def): array
+    {
+        if (!is_array($raw)) {
+            return $def;
+        }
+        $out = $def;
+        foreach (['custom_cursor', 'mouse_follow', 'click_boom', 'click_love', 'cherry_fall', 'custom_scrollbar', 'text_input_boom'] as $k) {
+            if (array_key_exists($k, $raw)) {
+                $out[$k] = self::toBool($raw[$k], (bool) $def[$k]);
+            }
+        }
+        $out['cursor_default_url'] = self::sanitizeUrl((string) ($raw['cursor_default_url'] ?? ''));
+        $out['cursor_hover_url'] = self::sanitizeUrl((string) ($raw['cursor_hover_url'] ?? ''));
+        return $out;
+    }
+
+    private static function sanitizeVanPages($raw, array $def): array
+    {
+        if (!is_array($raw)) {
+            return $def;
+        }
+        $out = $def;
+        $out['notice_head_on'] = self::toBool($raw['notice_head_on'] ?? $def['notice_head_on'], true);
+        $out['notice_head_bg'] = self::sanitizeUrl((string) ($raw['notice_head_bg'] ?? ''));
+        $out['notice_head_subtitle'] = mb_substr(trim((string) ($raw['notice_head_subtitle'] ?? '')), 0, 160, 'UTF-8');
+        $noticeItems = [];
+        if (isset($raw['notice_items']) && is_array($raw['notice_items'])) {
+            foreach ($raw['notice_items'] as $it) {
+                if (!is_array($it) || count($noticeItems) >= 50) {
+                    continue;
+                }
+                $title = mb_substr(trim((string) ($it['title'] ?? '')), 0, 120, 'UTF-8');
+                $content = self::sanitizeBasicHtml((string) ($it['content'] ?? ''), 4000);
+                if ($title === '' && $content === '') {
+                    continue;
+                }
+                $date = trim((string) ($it['date'] ?? ''));
+                $noticeItems[] = [
+                    'title'   => $title,
+                    'date'    => preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) ? $date : date('Y-m-d'),
+                    'content' => $content,
+                ];
+            }
+        }
+        $out['notice_items'] = $noticeItems;
+
+        $out['qq_head_on'] = self::toBool($raw['qq_head_on'] ?? $def['qq_head_on'], true);
+        $out['qq_head_bg'] = self::sanitizeUrl((string) ($raw['qq_head_bg'] ?? ''));
+        $out['qq_head_subtitle'] = mb_substr(trim((string) ($raw['qq_head_subtitle'] ?? '')), 0, 160, 'UTF-8');
+        $qqGroups = [];
+        if (isset($raw['qq_groups']) && is_array($raw['qq_groups'])) {
+            foreach ($raw['qq_groups'] as $g) {
+                if (!is_array($g) || count($qqGroups) >= 30) {
+                    continue;
+                }
+                $t = mb_substr(trim((string) ($g['title'] ?? '')), 0, 80, 'UTF-8');
+                $n = mb_substr(trim((string) ($g['num'] ?? '')), 0, 40, 'UTF-8');
+                if ($t === '' && $n === '') {
+                    continue;
+                }
+                $qqGroups[] = [
+                    'title'  => $t,
+                    'num'    => $n,
+                    'people' => mb_substr(trim((string) ($g['people'] ?? '')), 0, 30, 'UTF-8'),
+                    'href'   => self::sanitizeUrl((string) ($g['href'] ?? '')),
+                    'img'    => self::sanitizeUrl((string) ($g['img'] ?? '')),
+                ];
+            }
+        }
+        $out['qq_groups'] = $qqGroups;
+
+        $qqNotes = [];
+        if (isset($raw['qq_footer_notes']) && is_array($raw['qq_footer_notes'])) {
+            foreach ($raw['qq_footer_notes'] as $fn) {
+                if (!is_array($fn) || count($qqNotes) >= 10) {
+                    continue;
+                }
+                $t = mb_substr(trim((string) ($fn['title'] ?? '')), 0, 80, 'UTF-8');
+                $txt = self::sanitizeBasicHtml((string) ($fn['text'] ?? ''), 4000);
+                if ($t === '' && $txt === '') {
+                    continue;
+                }
+                $qqNotes[] = ['title' => $t, 'text' => $txt];
+            }
+        }
+        $out['qq_footer_notes'] = $qqNotes;
+
+        $out['service_bg'] = self::sanitizeUrl((string) ($raw['service_bg'] ?? ''));
+        $out['service_title'] = mb_substr(trim((string) ($raw['service_title'] ?? '')), 0, 100, 'UTF-8');
+        $out['service_subtitle'] = mb_substr(trim((string) ($raw['service_subtitle'] ?? '')), 0, 260, 'UTF-8');
+        $out['service_sales_title'] = mb_substr(trim((string) ($raw['service_sales_title'] ?? $def['service_sales_title'])), 0, 120, 'UTF-8');
+        $out['service_biz_title'] = mb_substr(trim((string) ($raw['service_biz_title'] ?? $def['service_biz_title'])), 0, 120, 'UTF-8');
+        foreach (['service_sales_list', 'service_biz_list'] as $sk) {
+            $list = [];
+            if (isset($raw[$sk]) && is_array($raw[$sk])) {
+                foreach ($raw[$sk] as $row) {
+                    if (!is_array($row) || count($list) >= 20) {
+                        continue;
+                    }
+                    $name = mb_substr(trim((string) ($row['name'] ?? '')), 0, 60, 'UTF-8');
+                    $qq = preg_replace('/[^0-9]/', '', (string) ($row['qq'] ?? ''));
+                    $wx = mb_substr(trim((string) ($row['wx'] ?? '')), 0, 60, 'UTF-8');
+                    $biz = mb_substr(trim((string) ($row['business'] ?? '')), 0, 100, 'UTF-8');
+                    if ($name === '' && $qq === '' && $wx === '') {
+                        continue;
+                    }
+                    $list[] = ['name' => $name, 'qq' => substr((string) $qq, 0, 20), 'wx' => $wx, 'business' => $biz];
+                }
+            }
+            $out[$sk] = $list;
+        }
+
+        // VIP ①
+        $out['vip1_bg'] = self::sanitizeUrl((string) ($raw['vip1_bg'] ?? ''));
+        $hl = [];
+        if (isset($raw['vip1_highlights']) && is_array($raw['vip1_highlights'])) {
+            foreach ($raw['vip1_highlights'] as $h) {
+                if (!is_array($h) || count($hl) >= 8) {
+                    continue;
+                }
+                $t = mb_substr(trim((string) ($h['title'] ?? '')), 0, 60, 'UTF-8');
+                if ($t !== '') {
+                    $hl[] = [
+                        'icon'  => preg_replace('/[^a-zA-Z0-9_\-\s]/', '', substr((string) ($h['icon'] ?? 'star'), 0, 32)),
+                        'title' => $t,
+                    ];
+                }
+            }
+        }
+        $out['vip1_highlights'] = $hl;
+
+        $v1Plans = [];
+        if (isset($raw['vip1_plans']) && is_array($raw['vip1_plans'])) {
+            foreach ($raw['vip1_plans'] as $pl) {
+                if (!is_array($pl) || count($v1Plans) >= 2) {
+                    continue;
+                }
+                $t = mb_substr(trim((string) ($pl['title'] ?? '')), 0, 60, 'UTF-8');
+                if ($t === '') {
+                    continue;
+                }
+                $v1Plans[] = [
+                    'title'           => $t,
+                    'price'           => self::sanitizeBasicHtml((string) ($pl['price'] ?? ''), 300),
+                    'desc'            => mb_substr(trim((string) ($pl['desc'] ?? '')), 0, 120, 'UTF-8'),
+                    'button_title'    => mb_substr(trim((string) ($pl['button_title'] ?? '立即开通')), 0, 40, 'UTF-8'),
+                    'button_link'     => self::sanitizeUrl((string) ($pl['button_link'] ?? '/vip-prices')),
+                    'privilege_title' => mb_substr(trim((string) ($pl['privilege_title'] ?? '会员权益：')), 0, 60, 'UTF-8'),
+                    'privilege_desc'  => self::sanitizeBasicHtml((string) ($pl['privilege_desc'] ?? ''), 3000),
+                ];
+            }
+        }
+        $out['vip1_plans'] = $v1Plans;
+        $out['vip1_perks_title'] = mb_substr(trim((string) ($raw['vip1_perks_title'] ?? $def['vip1_perks_title'])), 0, 80, 'UTF-8');
+        $out['vip1_perks_desc'] = mb_substr(trim((string) ($raw['vip1_perks_desc'] ?? '')), 0, 200, 'UTF-8');
+        $v1Perks = [];
+        if (isset($raw['vip1_perks']) && is_array($raw['vip1_perks'])) {
+            foreach ($raw['vip1_perks'] as $pk) {
+                if (!is_array($pk) || count($v1Perks) >= 12) {
+                    continue;
+                }
+                $t = mb_substr(trim((string) ($pk['title'] ?? '')), 0, 60, 'UTF-8');
+                if ($t !== '') {
+                    $v1Perks[] = [
+                        'title' => $t,
+                        'desc'  => mb_substr(trim((string) ($pk['desc'] ?? '')), 0, 200, 'UTF-8'),
+                        'img'   => self::sanitizeUrl((string) ($pk['img'] ?? '')),
+                    ];
+                }
+            }
+        }
+        $out['vip1_perks'] = $v1Perks;
+        $out['vip1_faq_title'] = mb_substr(trim((string) ($raw['vip1_faq_title'] ?? $def['vip1_faq_title'])), 0, 80, 'UTF-8');
+        $out['vip1_faq_desc'] = mb_substr(trim((string) ($raw['vip1_faq_desc'] ?? '')), 0, 120, 'UTF-8');
+        $out['vip1_faqs'] = self::sanitizeSimpleTitleDesc($raw['vip1_faqs'] ?? [], 20);
+
+        // VIP ②
+        $out['vip2_bg'] = self::sanitizeUrl((string) ($raw['vip2_bg'] ?? ''));
+        $out['vip2_hero_img'] = self::sanitizeUrl((string) ($raw['vip2_hero_img'] ?? ''));
+        $hero = isset($raw['vip2_hero']) && is_array($raw['vip2_hero']) ? $raw['vip2_hero'] : [];
+        $out['vip2_hero'] = [
+            'brief'      => mb_substr(trim((string) ($hero['brief'] ?? '')), 0, 160, 'UTF-8'),
+            'title_one'  => mb_substr(trim((string) ($hero['title_one'] ?? '')), 0, 60, 'UTF-8'),
+            'title_two'  => mb_substr(trim((string) ($hero['title_two'] ?? '')), 0, 60, 'UTF-8'),
+            'desc'       => mb_substr(trim((string) ($hero['desc'] ?? '')), 0, 300, 'UTF-8'),
+            'btn1_title' => mb_substr(trim((string) ($hero['btn1_title'] ?? '开通会员')), 0, 40, 'UTF-8'),
+            'btn1_url'   => self::sanitizeUrl((string) ($hero['btn1_url'] ?? '/vip-prices')),
+            'btn2_title' => mb_substr(trim((string) ($hero['btn2_title'] ?? '联系客服')), 0, 40, 'UTF-8'),
+            'btn2_url'   => self::sanitizeUrl((string) ($hero['btn2_url'] ?? '')),
+        ];
+        $out['vip2_plans_title'] = mb_substr(trim((string) ($raw['vip2_plans_title'] ?? $def['vip2_plans_title'])), 0, 80, 'UTF-8');
+        $out['vip2_plans_desc'] = mb_substr(trim((string) ($raw['vip2_plans_desc'] ?? '')), 0, 200, 'UTF-8');
+        $v2Plans = [];
+        if (isset($raw['vip2_plans']) && is_array($raw['vip2_plans'])) {
+            foreach ($raw['vip2_plans'] as $pl) {
+                if (!is_array($pl) || count($v2Plans) >= 4) {
+                    continue;
+                }
+                $t = mb_substr(trim((string) ($pl['title'] ?? '')), 0, 60, 'UTF-8');
+                if ($t === '') {
+                    continue;
+                }
+                $v2Plans[] = [
+                    'title'          => $t,
+                    'price'          => mb_substr(trim((string) ($pl['price'] ?? '')), 0, 30, 'UTF-8'),
+                    'button_title'   => mb_substr(trim((string) ($pl['button_title'] ?? '立即开通')), 0, 40, 'UTF-8'),
+                    'button_link'    => self::sanitizeUrl((string) ($pl['button_link'] ?? '/vip-prices')),
+                    'one_bg_color'   => self::sanitizeHexColor((string) ($pl['one_bg_color'] ?? '')) ?: '#4cc76d',
+                    'two_bg_color'   => self::sanitizeHexColor((string) ($pl['two_bg_color'] ?? '')) ?: '#17a23e',
+                    'privilege_desc' => self::sanitizeBasicHtml((string) ($pl['privilege_desc'] ?? ''), 3000),
+                ];
+            }
+        }
+        $out['vip2_plans'] = $v2Plans;
+        $out['vip2_perks_title'] = mb_substr(trim((string) ($raw['vip2_perks_title'] ?? $def['vip2_perks_title'])), 0, 80, 'UTF-8');
+        $out['vip2_perks_desc'] = mb_substr(trim((string) ($raw['vip2_perks_desc'] ?? '')), 0, 200, 'UTF-8');
+        $v2Perks = [];
+        if (isset($raw['vip2_perks']) && is_array($raw['vip2_perks'])) {
+            foreach ($raw['vip2_perks'] as $pk) {
+                if (!is_array($pk) || count($v2Perks) >= 12) {
+                    continue;
+                }
+                $t = mb_substr(trim((string) ($pk['title'] ?? '')), 0, 60, 'UTF-8');
+                if ($t !== '') {
+                    $v2Perks[] = [
+                        'number' => mb_substr(trim((string) ($pk['number'] ?? '')), 0, 10, 'UTF-8'),
+                        'title'  => $t,
+                        'desc'   => mb_substr(trim((string) ($pk['desc'] ?? '')), 0, 260, 'UTF-8'),
+                        'img'    => self::sanitizeUrl((string) ($pk['img'] ?? '')),
+                    ];
+                }
+            }
+        }
+        $out['vip2_perks'] = $v2Perks;
+        $out['vip2_faq_title'] = mb_substr(trim((string) ($raw['vip2_faq_title'] ?? $def['vip2_faq_title'])), 0, 80, 'UTF-8');
+        $out['vip2_faq_desc'] = mb_substr(trim((string) ($raw['vip2_faq_desc'] ?? '')), 0, 120, 'UTF-8');
+        $out['vip2_faqs'] = self::sanitizeSimpleTitleDesc($raw['vip2_faqs'] ?? [], 20);
+        $out['vip2_side_title'] = mb_substr(trim((string) ($raw['vip2_side_title'] ?? $def['vip2_side_title'])), 0, 60, 'UTF-8');
+        $out['vip2_side_btn'] = mb_substr(trim((string) ($raw['vip2_side_btn'] ?? $def['vip2_side_btn'])), 0, 40, 'UTF-8');
+        $out['vip2_side_url'] = self::sanitizeUrl((string) ($raw['vip2_side_url'] ?? $def['vip2_side_url']));
+        $sideItems = [];
+        if (isset($raw['vip2_side_items']) && is_array($raw['vip2_side_items'])) {
+            foreach ($raw['vip2_side_items'] as $si) {
+                if (!is_array($si) || count($sideItems) >= 12) {
+                    continue;
+                }
+                $t = mb_substr(trim((string) ($si['title'] ?? '')), 0, 160, 'UTF-8');
+                if ($t !== '') {
+                    $sideItems[] = ['title' => $t];
+                }
+            }
+        }
+        $out['vip2_side_items'] = $sideItems;
+
+        return $out;
+    }
+
+    private static function sanitizeSimpleTitleDesc($rows, int $limit = 20): array
+    {
+        if (!is_array($rows)) {
+            return [];
+        }
+        $out = [];
+        foreach ($rows as $r) {
+            if (!is_array($r) || count($out) >= $limit) {
+                continue;
+            }
+            $t = mb_substr(trim((string) ($r['title'] ?? '')), 0, 120, 'UTF-8');
+            $d = mb_substr(trim((string) ($r['desc'] ?? '')), 0, 600, 'UTF-8');
+            if ($t !== '' || $d !== '') {
+                $out[] = ['title' => $t, 'desc' => $d];
+            }
+        }
+        return $out;
     }
 
     public static function toBool($val, bool $default = false): bool

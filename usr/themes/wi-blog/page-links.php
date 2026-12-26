@@ -42,11 +42,26 @@ if (class_exists('\TypechoPlugin\WiAdmin\Db')) {
 $rawPageContent = trim(strip_tags((string) $this->content));
 $showComments = $this->allow('comment') || intval($this->commentsNum) > 0;
 $linkApplyEndpoint = wi_url('action/wiadmin?do=link-apply');
+
+// 兼容 Van 自助友链封面横幅与申请须知配置（van_pages.links_* 及历史 blinks 嵌套字段）
+$vanPages = function_exists('wi_van_pages') ? wi_van_pages() : [];
+$vanBlinks = isset($vanPages['blinks']) && is_array($vanPages['blinks']) ? $vanPages['blinks'] : [];
+$linksBannerOn = !empty($vanPages['links_banner_on']) || !empty($vanBlinks['is_blinks']);
+$linksBannerImg = function_exists('wi_van_safe_media_url')
+    ? wi_van_safe_media_url($vanPages['links_banner_img'] ?? ($vanBlinks['blinks_img'] ?? ''))
+    : '';
+$linksBannerTitle = trim((string) ($vanPages['links_banner_title'] ?? ($vanBlinks['blinks_title'] ?? '')));
+$linksBannerSub = trim((string) ($vanPages['links_banner_subtitle'] ?? ($vanBlinks['blinks_ftitle'] ?? '')));
+$linksNoticeRaw = trim((string) ($vanPages['links_notice_html'] ?? ($vanBlinks['links_text'] ?? '')));
+$linksNoticeHtml = ($linksBannerOn && $linksNoticeRaw !== '')
+    ? (function_exists('wi_sanitize_popup_html') ? wi_sanitize_popup_html($linksNoticeRaw) : nl2br(wi_esc($linksNoticeRaw)))
+    : '';
+$heroHasCover = ($linksBannerOn && $linksBannerImg !== '');
 ?>
 <main id="main" class="site-main inner-main">
 
     <div class="container page-layout">
-        <header class="archive-hero is-page">
+        <header class="archive-hero is-page<?php echo $heroHasCover ? ' has-cover' : ''; ?>"<?php if ($heroHasCover): ?> style="background-image:url('<?php echo wi_esc($linksBannerImg); ?>')"<?php endif; ?>>
             <div class="archive-hero-inner">
                 <nav class="breadcrumb" aria-label="当前位置">
                     <a href="<?php echo wi_esc(wi_home_url()); ?>">首页</a>
@@ -55,14 +70,21 @@ $linkApplyEndpoint = wi_url('action/wiadmin?do=link-apply');
                 </nav>
 
                 <div class="archive-head-row">
-                    <h1 class="archive-title"><?php $this->title(); ?></h1>
+                    <h1 class="archive-title"><?php echo $linksBannerOn && $linksBannerTitle !== '' ? wi_esc($linksBannerTitle) : wi_esc($this->title); ?></h1>
                     <?php if ($approvedTotal > 0): ?>
                         <span class="archive-count">共 <?php echo $approvedTotal; ?> 位友邻</span>
                     <?php endif; ?>
                 </div>
-                <p class="archive-desc">欢迎与持续更新、内容原创的个人博客及技术站点交换友链。</p>
+                <p class="archive-desc"><?php echo wi_esc($linksBannerOn && $linksBannerSub !== '' ? $linksBannerSub : '欢迎与持续更新、内容原创的个人博客及技术站点交换友链。'); ?></p>
             </div>
         </header>
+
+        <?php if ($linksNoticeHtml !== ''): ?>
+            <section class="van-links-notice-card" aria-label="友链申请须知">
+                <div class="van-links-notice-head"><?php echo wi_icon('info'); ?><span>友链申请须知</span></div>
+                <div class="van-links-notice-body"><?php echo $linksNoticeHtml; ?></div>
+            </section>
+        <?php endif; ?>
 
         <?php if ($approvedTotal > 0): ?>
             <section class="links-wall-wrap" aria-label="友情链接分组卡片">

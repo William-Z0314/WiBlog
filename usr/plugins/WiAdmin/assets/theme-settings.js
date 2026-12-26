@@ -524,6 +524,79 @@
         });
     }
 
+    function initGenericRepeaters() {
+        var nodes = Array.prototype.slice.call(document.querySelectorAll('[data-wts-rep]'));
+        nodes.forEach(function (wrap) {
+            var hidden = wrap.querySelector('input[type="hidden"]');
+            var list = wrap.querySelector('.wts-repeater');
+            var addBtn = wrap.querySelector('[data-rep-add]');
+            if (!hidden || !list || !addBtn) return;
+
+            var schema = [];
+            try { schema = JSON.parse(wrap.getAttribute('data-wts-rep-schema') || '[]'); } catch (e) { schema = []; }
+            var maxCount = parseInt(wrap.getAttribute('data-wts-rep-max') || '30', 10) || 30;
+            var rows = [];
+            try {
+                var parsed = JSON.parse(hidden.value || '[]');
+                if (Array.isArray(parsed)) rows = parsed;
+            } catch (e) { rows = []; }
+
+            function sync() {
+                hidden.value = JSON.stringify(rows);
+                addBtn.disabled = rows.length >= maxCount;
+            }
+
+            function render() {
+                sync();
+                if (!rows.length) {
+                    list.innerHTML = '<p class="wi-muted" style="margin:0 0 8px;font-size:12px;">暂无条目，点击下方按钮添加。</p>';
+                    return;
+                }
+                list.innerHTML = rows.map(function (row, idx) {
+                    var fieldsHtml = schema.map(function (f) {
+                        var val = row && row[f.k] != null ? String(row[f.k]) : '';
+                        if (f.type === 'textarea') {
+                            return '<div style="grid-column:1/-1;"><label class="wts-sublabel">' + esc(f.label) + '</label>'
+                                + '<textarea class="text" rows="2" data-k="' + esc(f.k) + '">' + esc(val) + '</textarea></div>';
+                        }
+                        var itype = f.type === 'date' ? 'date' : 'text';
+                        return '<div><label class="wts-sublabel">' + esc(f.label) + '</label>'
+                            + '<input type="' + itype + '" class="text" data-k="' + esc(f.k) + '" value="' + esc(val) + '"></div>';
+                    }).join('');
+                    return '<div class="wts-rep-card" data-idx="' + idx + '">'
+                        + '<div class="wts-rep-head"><span>条目 #' + (idx + 1) + '</span>'
+                        + '<button type="button" class="wi-btn wi-btn-s wi-danger" data-rep-del="' + idx + '">删除</button></div>'
+                        + '<div class="wts-grid-2">' + fieldsHtml + '</div></div>';
+                }).join('');
+            }
+
+            list.addEventListener('input', function (e) {
+                var card = e.target.closest('.wts-rep-card');
+                if (!card) return;
+                var idx = parseInt(card.getAttribute('data-idx'), 10);
+                var k = e.target.getAttribute('data-k');
+                if (k && rows[idx]) {
+                    rows[idx][k] = e.target.value;
+                    sync();
+                }
+            });
+            list.addEventListener('click', function (e) {
+                var del = e.target.closest('[data-rep-del]');
+                if (!del) return;
+                rows.splice(parseInt(del.getAttribute('data-rep-del'), 10), 1);
+                render();
+            });
+            addBtn.addEventListener('click', function () {
+                if (rows.length >= maxCount) return;
+                var item = {};
+                schema.forEach(function (f) { item[f.k] = ''; });
+                rows.push(item);
+                render();
+            });
+            render();
+        });
+    }
+
     document.addEventListener('DOMContentLoaded', function () {
         initNavGroup();
         initDeps();
@@ -534,6 +607,7 @@
         initFaqRepeater();
         initFooterLinksRepeater();
         initFilterRepeaters();
+        initGenericRepeaters();
         initAjaxSave();
         initMailTest();
         initBackupCopy();

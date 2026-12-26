@@ -43,6 +43,11 @@ function wi_seo_abs_url($url)
 function wi_seo_clean_text($text, $maxLen = 160)
 {
     $raw = (string) $text;
+    // 严格先剥离付费/权限隐藏短代码整块内容（[rihide]/[ri-hide]/[wi-pay-hide]/[ri-login-hide]/[ri-reply-hide]/[hide]）防 SEO/Meta/JSON-LD 泄露
+    if ($raw !== '' && stripos($raw, 'hide') !== false) {
+        $raw = (string) preg_replace('/\[(ri-(?:login-|reply-)?hide|rihide|wi-pay-hide|hide)\b[^\]]*\].*?\[\/\1\]/is', '', $raw);
+        $raw = (string) preg_replace('/\[(ri-(?:login-|reply-)?hide|rihide|wi-pay-hide|hide)\b[^\]]*\].*/is', '', $raw);
+    }
     if (function_exists('wi_strip_shortcodes')) {
         $raw = wi_strip_shortcodes($raw);
     } else {
@@ -50,7 +55,7 @@ function wi_seo_clean_text($text, $maxLen = 160)
             $raw = wi_strip_hidden_shortcodes($raw);
         }
         if (strpos($raw, '[') !== false) {
-            $raw = (string) preg_replace('/\[\/?(?:ri|wi)-[a-z0-9_-]+[^\]]*\]/i', '', $raw);
+            $raw = (string) preg_replace('/\[\/?(?:ri|wi)[_-][a-z0-9_-]+[^\]]*\]/i', '', $raw);
         }
     }
     $clean = trim(preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags($raw), ENT_QUOTES, 'UTF-8')));
@@ -124,7 +129,19 @@ function wi_seo_meta_data($archive)
                 $desc = wi_seo_clean_text($customDesc, 160);
             } elseif ($aiSummary !== '') {
                 $desc = wi_seo_clean_text($aiSummary, 160);
-            } else {
+            } elseif ($archive->is('tag')) {
+            $tagName = trim((string) $archive->getArchiveTitle());
+            if ($tagName === '') {
+                $tagName = trim((string) wi_archive_title($archive));
+            }
+            $tagSuffix = function_exists('wi_van_tag_title_suffix') ? wi_van_tag_title_suffix() : '';
+            $archDesc = trim((string) wi_archive_desc($archive));
+            $title = ($tagName !== '' ? ($tagName . $tagSuffix . $sep) : '') . $siteName;
+            $desc = $archDesc !== '' ? wi_seo_clean_text($archDesc, 160) : $siteDesc;
+            $reqUri = isset($_SERVER['REQUEST_URI']) ? (string) $_SERVER['REQUEST_URI'] : '/';
+            $reqPath = parse_url($reqUri, PHP_URL_PATH);
+            $canonical = wi_seo_abs_url($reqPath ? $reqPath : '/');
+        } else {
                 $desc = wi_seo_clean_text(wi_excerpt($archive, 155, '…'), 160);
             }
             if ($desc === '') {
@@ -172,6 +189,18 @@ function wi_seo_meta_data($archive)
             if ($catCover !== '') {
                 $image = wi_seo_abs_url($catCover);
             }
+        } elseif ($archive->is('tag')) {
+            $tagName = trim((string) $archive->getArchiveTitle());
+            if ($tagName === '') {
+                $tagName = trim((string) wi_archive_title($archive));
+            }
+            $tagSuffix = function_exists('wi_van_tag_title_suffix') ? wi_van_tag_title_suffix() : '';
+            $archDesc = trim((string) wi_archive_desc($archive));
+            $title = ($tagName !== '' ? ($tagName . $tagSuffix . $sep) : '') . $siteName;
+            $desc = $archDesc !== '' ? wi_seo_clean_text($archDesc, 160) : $siteDesc;
+            $reqUri = isset($_SERVER['REQUEST_URI']) ? (string) $_SERVER['REQUEST_URI'] : '/';
+            $reqPath = parse_url($reqUri, PHP_URL_PATH);
+            $canonical = wi_seo_abs_url($reqPath ? $reqPath : '/');
         } else {
             $archTitle = trim((string) wi_archive_title($archive));
             $archDesc = trim((string) wi_archive_desc($archive));

@@ -57,6 +57,9 @@ class Plugin implements PluginInterface
         ['WiAdmin/panels/links.php', '友链管理', '友链审核与死链巡检'],
         ['WiAdmin/panels/shortlinks.php', '返利短链', '外链短址与点击统计'],
         ['WiAdmin/panels/series.php', '系列专栏', '专题专栏与文章编排'],
+        ['WiAdmin/panels/reading-stats.php', '阅读统计', '文章阅读流水与阅读量管理'],
+        ['WiAdmin/panels/mail-center.php', '邮件群发', '单发、群发与按用户组发信'],
+        ['WiAdmin/panels/lottery.php', '互动抽奖', '文章评论与点赞互动抽奖'],
         ['WiAdmin/panels/users.php', '用户管理', '账号、角色与封禁'],
         ['WiAdmin/panels/categories.php', '分类增强', '封面、图标与 SEO'],
         ['WiAdmin/panels/integrations.php', '集成扩展', '反垃圾、通知、SEO、AI 与探针'],
@@ -99,6 +102,7 @@ class Plugin implements PluginInterface
         // 注册公开路由（置于 index 之后，避免被自定义文章/页面固定链接吞掉）
         Helper::addRoute('wi_sitemap', '/sitemap.xml', '\TypechoPlugin\WiAdmin\RouteAction', 'sitemap', 'index');
         Helper::addRoute('wi_go', '/go/[slug]', '\TypechoPlugin\WiAdmin\RouteAction', 'go', 'index');
+        Helper::addRoute('wi_go_link', '/go-link', '\TypechoPlugin\WiAdmin\RouteAction', 'goLink', 'index');
 
         // 注册插件钩子（必须在 activate() 内注册，避免文件被二次 require 时重复写入 handles）
         TypechoPlugin::factory('admin/common.php')->begin = [self::class, 'onAdminBegin'];
@@ -116,7 +120,7 @@ class Plugin implements PluginInterface
         TypechoPlugin::factory('Widget_Comments_Edit')->finishDelete = [self::class, 'onCommentChange'];
         TypechoPlugin::factory('Widget_Comments_Edit')->finishComment = [self::class, 'onCommentChange'];
         TypechoPlugin::factory('Widget_Contents_Post_Edit')->finishPublish = [self::class, 'onPostPublish'];
-        TypechoPlugin::factory('Widget_Contents_Post_Edit')->finishDelete = [self::class, 'onContentChange'];
+        TypechoPlugin::factory('Widget_Contents_Post_Edit')->finishDelete = [self::class, 'onPostDelete'];
         TypechoPlugin::factory('Widget_Contents_Post_Edit')->finishMark = [self::class, 'onContentChange'];
         TypechoPlugin::factory('Widget_Contents_Page_Edit')->finishPublish = [self::class, 'onContentChange'];
         TypechoPlugin::factory('Widget_Contents_Page_Edit')->finishDelete = [self::class, 'onContentChange'];
@@ -143,6 +147,7 @@ class Plugin implements PluginInterface
         Helper::removeAction('login');
         Helper::removeRoute('wi_sitemap');
         Helper::removeRoute('wi_go');
+        Helper::removeRoute('wi_go_link');
     }
 
     public static function config(Form $form)
@@ -215,6 +220,12 @@ class Plugin implements PluginInterface
             $panelTable['file'] = array_values(array_unique($files));
 
             Helper::setOption('panelTable', $panelTable);
+
+            // 同步确保 /go-link 公开路由已注册（在线升级无需停用再启用）
+            $routingTable = $options->routingTable;
+            if (!is_array($routingTable) || !isset($routingTable['wi_go_link'])) {
+                Helper::addRoute('wi_go_link', '/go-link', '\TypechoPlugin\WiAdmin\RouteAction', 'goLink', 'index');
+            }
             return true;
         } catch (\Throwable $e) {
             error_log('[WiAdmin] syncPanels failed: ' . $e->getMessage());
@@ -236,7 +247,10 @@ class Plugin implements PluginInterface
                 : [];
             $needSync = !in_array(urlencode('WiAdmin/panels/homepage.php'), $registeredFiles, true)
                 || !in_array(urlencode('WiAdmin/panels/theme-settings.php'), $registeredFiles, true)
-                || !in_array(urlencode('WiAdmin/panels/customizer.php'), $registeredFiles, true);
+                || !in_array(urlencode('WiAdmin/panels/customizer.php'), $registeredFiles, true)
+                || !in_array(urlencode('WiAdmin/panels/reading-stats.php'), $registeredFiles, true)
+                || !in_array(urlencode('WiAdmin/panels/mail-center.php'), $registeredFiles, true)
+                || !in_array(urlencode('WiAdmin/panels/lottery.php'), $registeredFiles, true);
             if ($needSync) {
                 self::syncPanels();
             }
@@ -505,6 +519,26 @@ class Plugin implements PluginInterface
         } catch (\Throwable $e) {
         }
 
+        // 互动抽奖：评论自动入池（仅对已通过评论）
+        try {
+            $lotteryFile = __DIR__ . '/services/LotteryService.php';
+            if (is_file($lotteryFile) && is_object($feedback)) {
+                $status = (string) ($feedback->status ?? '');
+                $cid = (int) ($feedback->cid ?? 0);
+                if ($cid > 0 && ($status === 'approved' || $status === '')) {
+                    require_once $lotteryFile;
+                    \TypechoPlugin\WiAdmin\Services\LotteryService::onCommentPosted(
+                        $cid,
+                        (int) ($feedback->authorId ?? 0),
+                        (string) ($feedback->author ?? '访客'),
+                        (string) ($feedback->ip ?? '')
+                    );
+                }
+            }
+        } catch (\Throwable $e) {
+            error_log('[WiAdmin] onCommentFinish Lottery: ' . $e->getMessage());
+        }
+
         $serviceFile = __DIR__ . '/services/NotifyService.php';
         if (!is_file($serviceFile)) {
             return;
@@ -543,10 +577,56 @@ class Plugin implements PluginInterface
     }
 
     /**
-     * 文章发布完成回调（#12 / #17）：SEO 推送 + AI 摘要生成 + 全站缓存失效
+     * 文章删除回调：全站缓存失效 + 可选同步删除关联附件（van_enhance.delete_post_media）
+     */
+    public static function onPostDelete($cid, $edit = null): void
+    {
+        try {
+            $postCid = is_numeric($cid) ? (int) $cid : (is_object($edit) && isset($edit->cid) ? (int) $edit->cid : 0);
+            $tOpts = Db::themeOptions();
+            $ve = isset($tOpts['van_enhance']) && is_array($tOpts['van_enhance']) ? $tOpts['van_enhance'] : [];
+            if ($postCid > 0 && !empty($ve['delete_post_media'])) {
+                $db = Db::db();
+                $attachments = $db->fetchAll(
+                    $db->select('cid', 'text')->from('table.contents')
+                        ->where('type = ?', 'attachment')
+                        ->where('parent = ?', $postCid)
+                ) ?: [];
+                $uploadsRoot = realpath(__TYPECHO_ROOT_DIR__ . '/usr/uploads');
+                foreach ($attachments as $att) {
+                    $meta = @unserialize((string) ($att['text'] ?? ''));
+                    if (is_array($meta) && !empty($meta['path']) && $uploadsRoot !== false) {
+                        $full = realpath(__TYPECHO_ROOT_DIR__ . '/' . ltrim((string) $meta['path'], '/'));
+                        if ($full !== false && strpos($full, $uploadsRoot . DIRECTORY_SEPARATOR) === 0 && is_file($full)) {
+                            @unlink($full);
+                        }
+                    }
+                    $db->query($db->delete('table.contents')->where('cid = ?', (int) $att['cid']));
+                }
+            }
+        } catch (\Throwable $e) {
+            error_log('[WiAdmin] onPostDelete: ' . $e->getMessage());
+        }
+        self::onContentChange($cid, $edit);
+    }
+
+    /**
+     * 文章发布完成回调（#12 / #17 / Van 自动匹配已有标签）：SEO 推送 + AI 摘要 + 全站缓存失效
      */
     public static function onPostPublish($contents, $edit): void
     {
+        try {
+            $tOpts = Db::themeOptions();
+            $ve = isset($tOpts['van_enhance']) && is_array($tOpts['van_enhance']) ? $tOpts['van_enhance'] : [];
+            $cid = is_object($edit) && isset($edit->cid) ? (int) $edit->cid : 0;
+            $text = is_array($contents) ? (string) ($contents['text'] ?? '') : '';
+            if ($cid > 0 && $text !== '' && !empty($ve['auto_tag_on_publish'])) {
+                self::autoAttachExistingTags($cid, $text);
+            }
+        } catch (\Throwable $e) {
+            error_log('[WiAdmin] onPostPublish autoTag: ' . $e->getMessage());
+        }
+
         try {
             Db::purgePageCache('post.publish');
         } catch (\Throwable $e) {
@@ -575,6 +655,51 @@ class Plugin implements PluginInterface
                 }
             } catch (\Throwable $e) {
                 error_log('[WiAdmin] onPostPublish AiSummary: ' . $e->getMessage());
+            }
+        }
+    }
+
+    /**
+     * 扫描正文自动关联站点已有标签（上限追加 6 个，避免刷屏）
+     */
+    private static function autoAttachExistingTags(int $cid, string $text): void
+    {
+        $db = Db::db();
+        $plain = strip_tags($text);
+        if ($plain === '') {
+            return;
+        }
+        $existingRels = $db->fetchAll(
+            $db->select('mid')->from('table.relationships')->where('cid = ?', $cid)
+        ) ?: [];
+        $hasMid = [];
+        foreach ($existingRels as $r) {
+            $hasMid[(int) $r['mid']] = true;
+        }
+        $tags = $db->fetchAll(
+            $db->select('mid', 'name', 'count')->from('table.metas')
+                ->where('type = ?', 'tag')
+                ->order('count', \Typecho\Db::SORT_DESC)
+                ->limit(200)
+        ) ?: [];
+        $added = 0;
+        foreach ($tags as $tag) {
+            $mid = (int) $tag['mid'];
+            $name = trim((string) ($tag['name'] ?? ''));
+            if ($name === '' || mb_strlen($name, 'UTF-8') < 2 || isset($hasMid[$mid])) {
+                continue;
+            }
+            if (mb_stripos($plain, $name, 0, 'UTF-8') !== false) {
+                try {
+                    $db->query($db->insert('table.relationships')->rows(['cid' => $cid, 'mid' => $mid]));
+                    $db->query($db->update('table.metas')->expression('count', 'count + 1')->where('mid = ?', $mid));
+                    $hasMid[$mid] = true;
+                    $added++;
+                } catch (\Throwable $ignore) {
+                }
+                if ($added >= 6) {
+                    break;
+                }
             }
         }
     }

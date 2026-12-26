@@ -1084,7 +1084,7 @@ function wi_raw_post_text($archive)
 }
 
 /**
- * 彻底剥离隐藏/权限短代码整块内容（[ri-login-hide]/[ri-reply-hide]/[ri-hide]/[hide]），严防泄露
+ * 彻底剥离隐藏/权限/付费短代码整块内容（[ri-login-hide]/[ri-reply-hide]/[ri-hide]/[rihide]/[wi-pay-hide]/[hide]），严防泄露
  */
 function wi_strip_hidden_shortcodes($raw)
 {
@@ -1093,12 +1093,12 @@ function wi_strip_hidden_shortcodes($raw)
         return $text;
     }
     $text = (string) preg_replace(
-        '/\[(ri-(?:login-|reply-)?hide|hide)\b[^\]]*\].*?\[\/\1\]/is',
+        '/\[(ri-(?:login-|reply-)?hide|rihide|wi-pay-hide|hide)\b[^\]]*\].*?\[\/\1\]/is',
         '',
         $text
     );
-    if (stripos($text, '[ri-') !== false) {
-        $text = (string) preg_replace('/\[ri-(?:login-|reply-)?hide\b[^\]]*\].*/is', '', $text);
+    if (stripos($text, '[ri') !== false || stripos($text, '[wi-pay-hide') !== false) {
+        $text = (string) preg_replace('/\[(ri-(?:login-|reply-)?hide|rihide|wi-pay-hide)\b[^\]]*\].*/is', '', $text);
     }
     return $text;
 }
@@ -3011,7 +3011,23 @@ function wi_render_post_card($item, array $opts = [])
     $title = (string) $item->title;
     $excerptLen = isset($opts['excerpt_length']) ? max(20, intval($opts['excerpt_length'])) : 68;
     $excerptText = $showExcerpt ? wi_excerpt($item, $excerptLen) : '';
-    $hasAnyMeta = $showMetaBar && ($metaShowDate || $metaShowLikes || $metaShowFavs || $metaShowViews || $metaShowComments || $metaShowReading);
+
+    // 商城软桥接：文章列表 VIP 角标与底栏价格标签（停用 WiShop 时 0 开销、0 报错）
+    $shopVipBadgeHtml = '';
+    $shopMetaPriceHtml = '';
+    if ($cid > 0 && function_exists('wi_wishop_enabled') && wi_wishop_enabled()
+        && class_exists('\TypechoPlugin\WiShop\Plugin')
+        && method_exists('\TypechoPlugin\WiShop\Plugin', 'renderPostPriceBadge')) {
+        try {
+            $shopVipBadgeHtml = (string) \TypechoPlugin\WiShop\Plugin::renderPostPriceBadge($cid, 'vip');
+            $shopMetaPriceHtml = (string) \TypechoPlugin\WiShop\Plugin::renderPostPriceBadge($cid, 'meta');
+        } catch (\Throwable $e) {
+            $shopVipBadgeHtml = '';
+            $shopMetaPriceHtml = '';
+        }
+    }
+
+    $hasAnyMeta = $showMetaBar && ($metaShowDate || $metaShowLikes || $metaShowFavs || $metaShowViews || $metaShowComments || $metaShowReading || $shopMetaPriceHtml !== '');
     $openNewTab = function_exists('wi_theme_opt') && (bool) wi_theme_opt('main_target_blank', false);
     $linkTargetAttr = $openNewTab ? ' target="_blank" rel="noopener"' : '';
 
@@ -3040,16 +3056,22 @@ function wi_render_post_card($item, array $opts = [])
                 <?php if ($badgeText !== ''): ?>
                     <span class="post-card-badge <?php echo wi_esc($badgeClass); ?>"><?php echo wi_esc($badgeText); ?></span>
                 <?php endif; ?>
+                <?php if ($shopVipBadgeHtml !== ''): ?>
+                    <?php echo $shopVipBadgeHtml; ?>
+                <?php endif; ?>
             </a>
         <?php endif; ?>
         <div class="post-card-body">
-            <?php if ($style === 'minimal' && ($hasPrimaryCat || $badgeText !== '')): ?>
+            <?php if ($style === 'minimal' && ($hasPrimaryCat || $badgeText !== '' || $shopVipBadgeHtml !== '')): ?>
                 <div class="post-card-minimal-tags">
                     <?php if ($hasPrimaryCat): ?>
                         <span class="post-card-cat-inline"><?php echo wi_esc($primaryCat['name']); ?></span>
                     <?php endif; ?>
                     <?php if ($badgeText !== ''): ?>
                         <span class="post-card-badge-inline <?php echo wi_esc($badgeClass); ?>"><?php echo wi_esc($badgeText); ?></span>
+                    <?php endif; ?>
+                    <?php if ($shopVipBadgeHtml !== ''): ?>
+                        <?php echo $shopVipBadgeHtml; ?>
                     <?php endif; ?>
                 </div>
             <?php endif; ?>
@@ -3078,6 +3100,9 @@ function wi_render_post_card($item, array $opts = [])
                     <?php endif; ?>
                     <?php if ($metaShowComments): ?>
                         <span class="meta-comments"><?php echo wi_icon('comment'); ?><?php echo intval($item->commentsNum); ?></span>
+                    <?php endif; ?>
+                    <?php if ($shopMetaPriceHtml !== ''): ?>
+                        <?php echo $shopMetaPriceHtml; ?>
                     <?php endif; ?>
                 </div>
             <?php endif; ?>
@@ -3500,6 +3525,9 @@ function wi_minify_html($html)
 
 if (file_exists(__DIR__ . '/inc/theme-options.php')) {
     require_once __DIR__ . '/inc/theme-options.php';
+}
+if (file_exists(__DIR__ . '/inc/van-hooks.php')) {
+    require_once __DIR__ . '/inc/van-hooks.php';
 }
 if (file_exists(__DIR__ . '/inc/seo.php')) {
     require_once __DIR__ . '/inc/seo.php';

@@ -84,10 +84,15 @@ if (!empty($themeOpts['custom_filter_defs']) && is_array($themeOpts['custom_filt
 }
 
 // 解析当前筛选查询参数
+$shopEnabledArchive = $isCategory && function_exists('wi_wishop_enabled') && wi_wishop_enabled();
 $activeTag = ($isCategory && isset($_GET['wtag'])) ? trim((string) $_GET['wtag']) : '';
 $activeSort = ($isCategory && isset($_GET['wsort'])) ? trim((string) $_GET['wsort']) : '';
 if (!in_array($activeSort, ['date', 'views', 'likes', 'favs', 'modified'], true)) {
     $activeSort = '';
+}
+$activePrice = ($shopEnabledArchive && isset($_GET['wprice'])) ? trim((string) $_GET['wprice']) : '';
+if (!in_array($activePrice, ['free', 'vip_free', 'vip_rate', 'vip_only', 'boosvip_free'], true)) {
+    $activePrice = '';
 }
 $activeCustomFilters = [];
 if ($isCategory && !empty($customFilterDefsByKey)) {
@@ -101,18 +106,21 @@ if ($isCategory && !empty($customFilterDefsByKey)) {
         }
     }
 }
-$hasActiveFilter = $isCategory && ($activeTag !== '' || $activeSort !== '' || !empty($activeCustomFilters));
+$hasActiveFilter = $isCategory && ($activeTag !== '' || $activeSort !== '' || $activePrice !== '' || !empty($activeCustomFilters));
 $filterPage = max(1, isset($_GET['wpage']) ? intval($_GET['wpage']) : 1);
 
 // 构造筛选 URL 生成器
 $baseCatUrl = $isCategory ? wi_category_url($archiveSlug) : '';
-$buildFilterUrl = function (array $changes) use ($baseCatUrl, $activeTag, $activeSort, $activeCustomFilters) {
+$buildFilterUrl = function (array $changes) use ($baseCatUrl, $activeTag, $activeSort, $activePrice, $activeCustomFilters) {
     $params = [];
     if ($activeTag !== '') {
         $params['wtag'] = $activeTag;
     }
     if ($activeSort !== '') {
         $params['wsort'] = $activeSort;
+    }
+    if ($activePrice !== '') {
+        $params['wprice'] = $activePrice;
     }
     foreach ($activeCustomFilters as $k => $v) {
         $params['wf_' . $k] = $v;
@@ -238,13 +246,13 @@ if ($filterRule !== null) {
     $filterShowSort = array_key_exists('show_sort', $filterRule) ? (bool) $filterRule['show_sort'] : true;
 }
 
-$showFilterBox = ($filterRule !== null) && (
+$showFilterBox = ($filterRule !== null && (
     !empty($filterTopCats)
     || !empty($filterChildCats)
     || !empty($filterTags)
     || !empty($filterCustomRows)
     || $filterShowSort
-);
+)) || $shopEnabledArchive;
 
 // 若存在真实筛选参数，则执行精准过滤 SQL 与分页
 $filteredItems = [];
@@ -292,6 +300,32 @@ if ($hasActiveFilter) {
                 $safeKey = $db->getAdapter()->quoteValue($cfKey);
                 $safeVal = $db->getAdapter()->quoteValue($cfVal);
                 $where[] = "EXISTS (SELECT 1 FROM `{$prefix}fields` {$alias} WHERE {$alias}.cid = c.cid AND {$alias}.name = {$safeKey} AND {$alias}.str_value = {$safeVal})";
+            }
+
+            // 商城 6 档价格筛选（软桥接 WiShop\Plugin::filterArchivePriceSql()）
+            if ($activePrice !== '' && $shopEnabledArchive
+                && class_exists('\TypechoPlugin\WiShop\Plugin')
+                && method_exists('\TypechoPlugin\WiShop\Plugin', 'filterArchivePriceSql')) {
+                try {
+                    $priceFilterRes = \TypechoPlugin\WiShop\Plugin::filterArchivePriceSql($activePrice);
+                    if (is_array($priceFilterRes)) {
+                        if (isset($priceFilterRes['sql']) && is_string($priceFilterRes['sql']) && trim($priceFilterRes['sql']) !== '') {
+                            $where[] = '(' . trim($priceFilterRes['sql']) . ')';
+                        } elseif (isset($priceFilterRes['cids']) && is_array($priceFilterRes['cids'])) {
+                            $pCids = array_values(array_filter(array_map('intval', $priceFilterRes['cids']), static function ($v) {
+                                return $v > 0;
+                            }));
+                            $where[] = !empty($pCids) ? ('c.cid IN (' . implode(',', array_unique($pCids)) . ')') : '1 = 0';
+                        } elseif (!isset($priceFilterRes['sql']) && !isset($priceFilterRes['cids'])) {
+                            $pCids = array_values(array_filter(array_map('intval', $priceFilterRes), static function ($v) {
+                                return $v > 0;
+                            }));
+                            $where[] = !empty($pCids) ? ('c.cid IN (' . implode(',', array_unique($pCids)) . ')') : '1 = 0';
+                        }
+                    }
+                } catch (\Throwable $e) {
+                    // 软桥接异常安全降级
+                }
             }
 
             $whereStr = implode(' AND ', $where);
@@ -501,6 +535,30 @@ foreach (['show_cat', 'show_excerpt', 'show_badge', 'show_meta_bar'] as $ck) {
                         </div>
                     </div>
                 <?php endforeach; ?>
+
+                <?php if ($shopEnabledArchive): ?>
+                    <?php
+                    $priceOptions = [
+                        ''             => '全部',
+                        'free'         => '免费',
+                        'vip_free'     => 'VIP免费',
+                        'vip_rate'     => 'VIP折扣',
+                        'vip_only'     => 'VIP专属',
+                        'boosvip_free' => '永久免费',
+                    ];
+                    ?>
+                    <div class="wi-filter-row">
+                        <span class="wi-filter-name">权限</span>
+                        <div class="wi-filter-links">
+                            <?php foreach ($priceOptions as $pKey => $pLabel): ?>
+                                <a class="wi-filter-pill<?php echo $activePrice === $pKey ? ' is-active' : ''; ?>" href="<?php echo wi_esc($buildFilterUrl(['wprice' => $pKey])); ?>"><?php echo wi_esc($pLabel); ?></a>
+                            <?php endforeach; ?>
+                            <?php if ($hasActiveFilter && !$filterShowSort): ?>
+                                <a class="wi-filter-reset" href="<?php echo wi_esc($baseCatUrl); ?>">重置筛选</a>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+                <?php endif; ?>
 
                 <?php if ($filterShowSort): ?>
                     <?php

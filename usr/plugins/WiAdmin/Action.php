@@ -41,6 +41,9 @@ class Action extends Base implements ActionInterface
         'captcha-img',
         'site-notify',
         'mail-captcha-send',
+        'reading-heartbeat',
+        'lottery-join',
+        'van-barrage',
     ];
 
     public function action()
@@ -174,6 +177,16 @@ class Action extends Base implements ActionInterface
             case 'customizer-discard-draft':
                 if (!$this->delegate('CustomizerActions', $do)) {
                     $this->failOrJson('customizer', '可视化自定义器动作模块尚未就绪。', 503);
+                }
+                break;
+
+            case 'reading-update-views':
+            case 'mail-send-bulk':
+            case 'lottery-save':
+            case 'lottery-delete':
+            case 'lottery-draw':
+                if (!$this->delegate('ExtensionActions', $do)) {
+                    $this->failOrJson('dashboard', '扩展动作模块尚未就绪。', 503);
                 }
                 break;
 
@@ -411,6 +424,13 @@ class Action extends Base implements ActionInterface
                     $this->json(['ok' => false, 'message' => '前台互动动作模块尚未就绪。'], 503);
                 }
                 break;
+            case 'reading-heartbeat':
+            case 'lottery-join':
+            case 'van-barrage':
+                if (!$this->delegate('ExtensionActions', $do, 'handlePublic')) {
+                    $this->json(['ok' => false, 'message' => '前台扩展动作模块尚未就绪。'], 503);
+                }
+                break;
         }
     }
 
@@ -605,10 +625,23 @@ class Action extends Base implements ActionInterface
             ]);
         }
 
+        // 计算阅读量增量：支持 Van 随机增量开关（默认 +1）
+        $delta = 1;
+        $tOpts = Db::themeOptions();
+        $ve = isset($tOpts['van_enhance']) && is_array($tOpts['van_enhance']) ? $tOpts['van_enhance'] : [];
+        if (!empty($ve['random_views_on'])) {
+            $maxRand = max(1, min(500, (int) ($ve['random_views_max'] ?? 20)));
+            try {
+                $delta = random_int(1, $maxRand);
+            } catch (\Throwable $e) {
+                $delta = mt_rand(1, $maxRand);
+            }
+        }
+
         // 原子 SQL 累加；若尚无 views 字段行则插入（并发主键冲突时重试原子累加）
         $affected = (int) $this->db->query(
             $this->db->update('table.fields')
-                ->expression('int_value', 'int_value + 1')
+                ->expression('int_value', 'int_value + ' . (int) $delta)
                 ->where('cid = ?', $cid)
                 ->where('name = ?', 'views')
         );
@@ -626,15 +659,15 @@ class Action extends Base implements ActionInterface
                             'cid'         => $cid,
                             'name'        => 'views',
                             'type'        => 'int',
-                            'str_value'   => '0',
-                            'int_value'   => 1,
+                            'str_value'   => (string) $delta,
+                            'int_value'   => $delta,
                             'float_value' => 0,
                         ])
                     );
                 } catch (\Throwable $e) {
                     $this->db->query(
                         $this->db->update('table.fields')
-                            ->expression('int_value', 'int_value + 1')
+                            ->expression('int_value', 'int_value + ' . (int) $delta)
                             ->where('cid = ?', $cid)
                             ->where('name = ?', 'views')
                     );
@@ -644,10 +677,10 @@ class Action extends Base implements ActionInterface
 
         $newViews = $readViews();
 
-        // 若全站总阅读量缓存存在则顺手 +1，避免为单次阅读全站失效
+        // 若全站总阅读量缓存存在则同步累加，避免为单次阅读全站失效
         $cachedTotal = Db::cacheGet('site_total_views');
         if ($cachedTotal !== null && is_numeric($cachedTotal)) {
-            Db::cacheSet('site_total_views', (int) $cachedTotal + 1, 300);
+            Db::cacheSet('site_total_views', (int) $cachedTotal + $delta, 300);
         }
 
         $ids = array_keys($viewed);

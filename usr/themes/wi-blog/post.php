@@ -94,8 +94,23 @@ $cfgBool = static function ($key, $default) use ($displayCfg) {
 };
 
 $postStyle = trim((string) ($displayCfg['post_style'] ?? 'standard'));
-if (!in_array($postStyle, ['standard', 'centered', 'resource_top', 'hero'], true)) {
+if (!in_array($postStyle, ['standard', 'centered', 'resource_top', 'hero', 'shop'], true)) {
     $postStyle = 'standard';
+}
+$postShopHeaderHtml = '';
+if ($postStyle === 'shop') {
+    if (function_exists('wi_wishop_enabled') && wi_wishop_enabled()
+        && class_exists('\TypechoPlugin\WiShop\Plugin')
+        && method_exists('\TypechoPlugin\WiShop\Plugin', 'renderPostShopHeader')) {
+        try {
+            $postShopHeaderHtml = (string) \TypechoPlugin\WiShop\Plugin::renderPostShopHeader($this);
+        } catch (\Throwable $e) {
+            $postShopHeaderHtml = '';
+        }
+    }
+    if ($postShopHeaderHtml === '') {
+        $postStyle = 'standard';
+    }
 }
 $postTabLayout = $cfgBool('post_tab_layout', false);
 
@@ -421,8 +436,9 @@ if ($hasRelated) {
     wi_prefetch_post_categories($related);
 }
 
-// 预渲染正文并提取可见 H2/H3 标题用于侧栏 TOC SSR（不含 [ri-reply-hide] 时命中 1800s 片段缓存，省掉 Markdown::convert + 短代码 + TOC 正则）
-$skipFirstContentImgLazy = !$showCover && ($postStyle !== 'resource_top' || $heroIsDefaultThumb) && ($postStyle !== 'hero' || $heroIsDefaultThumb);
+// 预渲染正文并提取可见 H2/H3 标题用于侧栏 TOC SSR
+// 注意：含 [ri-reply-hide]/[rihide]/[ri-hide]/[wi-pay-hide]/[wi-lottery] 或付费下载文章跳过静态缓存防串态！
+$skipFirstContentImgLazy = !$showCover && ($postStyle !== 'resource_top' || $heroIsDefaultThumb) && ($postStyle !== 'hero' || $heroIsDefaultThumb) && ($postStyle !== 'shop');
 $postLoggedIn = false;
 try {
     $postLoggedIn = (bool) \Widget\User::alloc()->hasLogin();
@@ -430,9 +446,32 @@ try {
     $postLoggedIn = false;
 }
 
-$canCachePostHtml = ($rawText !== '' && stripos($rawText, '[ri-reply-hide') === false && intval($this->cid) > 0);
+$hasDynamicShortcode = ($rawText !== '' && (
+    stripos($rawText, '[ri-reply-hide') !== false
+    || stripos($rawText, '[rihide') !== false
+    || stripos($rawText, '[ri-hide') !== false
+    || stripos($rawText, '[wi-pay-hide') !== false
+    || stripos($rawText, '[wi-lottery') !== false
+));
+$isPaidDownloadPost = false;
+if (function_exists('wi_wishop_enabled') && wi_wishop_enabled()) {
+    $shopStatusVal = trim((string) wi_post_field($this, 'shop_status', '0'));
+    $shopPriceVal = trim((string) wi_post_field($this, 'shop_price', ''));
+    if ($shopStatusVal === '1' || $shopPriceVal !== '') {
+        $isPaidDownloadPost = true;
+    }
+}
+$vanGoLinkSig = '';
+if (function_exists('wi_van_enhance')) {
+    $vanEn = wi_van_enhance();
+    if (!empty($vanEn['go_link_on'])) {
+        $vanGoLinkSig = '_' . substr(md5('1|' . (string) ($vanEn['go_link_whitelist'] ?? '')), 0, 8);
+    }
+}
+
+$canCachePostHtml = ($rawText !== '' && !$hasDynamicShortcode && !$isPaidDownloadPost && intval($this->cid) > 0);
 $postHtmlCacheKey = $canCachePostHtml
-    ? ('post_html_' . intval($this->cid) . '_' . intval($modifiedTs > 0 ? $modifiedTs : $createdTs) . '_' . ($postLoggedIn ? 1 : 0))
+    ? ('post_html_' . intval($this->cid) . '_' . intval($modifiedTs > 0 ? $modifiedTs : $createdTs) . '_' . ($postLoggedIn ? 1 : 0) . $vanGoLinkSig)
     : '';
 
 $renderedPostHtml = '';
@@ -600,6 +639,8 @@ if ($postStyle === 'centered') {
     $layoutClass .= ' is-style-resource-top';
 } elseif ($postStyle === 'hero') {
     $layoutClass .= ' is-style-hero';
+} elseif ($postStyle === 'shop') {
+    $layoutClass .= ' is-style-shop';
 }
 $breadcrumbWrapClass = 'container post-breadcrumb-wrap' . ($postStyle === 'centered' ? ' is-style-centered' : '');
 $mainClass = 'site-main inner-main post-main'
@@ -707,9 +748,15 @@ if ($postStyle === 'hero' && !$heroIsDefaultThumb) {
         </div>
     <?php endif; ?>
 
+    <?php if ($postStyle === 'shop' && $postShopHeaderHtml !== ''): ?>
+        <div class="container post-shop-hero-wrap">
+            <?php echo $postShopHeaderHtml; ?>
+        </div>
+    <?php endif; ?>
+
     <div class="<?php echo wi_esc($layoutClass); ?>">
         <article class="post-article<?php echo $postTabLayout ? ' has-tab-layout' : ''; ?>" data-view-cid="<?php echo (int) $this->cid; ?>"<?php echo $postTabLayout ? ' data-tab-layout="1"' : ''; ?>>
-            <?php if ($postStyle !== 'resource_top' && $postStyle !== 'hero'): ?>
+            <?php if ($postStyle !== 'resource_top' && $postStyle !== 'hero' && $postStyle !== 'shop'): ?>
                 <header class="post-header">
                     <?php $renderCatsBar(); ?>
                     <h1 class="post-title"><?php $this->title(); ?></h1>
@@ -868,7 +915,7 @@ if ($postStyle === 'hero' && !$heroIsDefaultThumb) {
                     </details>
                 <?php endif; ?>
 
-                <?php if ($showCover && $postStyle !== 'resource_top' && $postStyle !== 'hero'): ?>
+                <?php if ($showCover && $postStyle !== 'resource_top' && $postStyle !== 'hero' && $postStyle !== 'shop'): ?>
                     <figure class="post-cover">
                         <img src="<?php echo wi_esc($rawCover); ?>" alt="<?php echo wi_esc($this->title); ?>" width="1200" height="630" fetchpriority="high" decoding="async">
                     </figure>

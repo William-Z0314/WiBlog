@@ -23,6 +23,18 @@ if (!function_exists('wi_default_sidebar_widgets')) {
     {
         return [
             [
+                'id'      => 'sb-pay-1',
+                'type'    => 'sidebar_post_pay',
+                'enabled' => true,
+                'config'  => [
+                    'is_downurl_count' => true,
+                    'is_modified_date' => true,
+                    'is_sales_count'   => true,
+                    'resize_position'  => 'bottom',
+                    'footer_text'      => '',
+                ],
+            ],
+            [
                 'id'      => 'sb-toc-1',
                 'type'    => 'sidebar_toc',
                 'enabled' => true,
@@ -114,6 +126,7 @@ if (!function_exists('wi_normalize_sidebar_widgets')) {
             return wi_default_sidebar_widgets();
         }
         $allowed = [
+            'sidebar_post_pay',
             'sidebar_toc',
             'sidebar_author',
             'sidebar_posts',
@@ -481,9 +494,75 @@ if (!function_exists('wi_sb_query_ranking')) {
     function wi_sb_query_ranking(string $orderby, int $count): array
     {
         $count = max(1, min(12, $count));
-        $allowed = ['views', 'likes', 'favs', 'comments'];
+        $allowed = ['views', 'likes', 'favs', 'comments', 'down_num', 'pay_num'];
         if (!in_array($orderby, $allowed, true)) {
             $orderby = 'views';
+        }
+
+        // 商城维度排行（down_num / pay_num）软桥接 WiShop\Plugin::rankingPostIds()
+        if ($orderby === 'down_num' || $orderby === 'pay_num') {
+            if (!function_exists('wi_wishop_enabled') || !wi_wishop_enabled()
+                || !class_exists('\TypechoPlugin\WiShop\Plugin')
+                || !method_exists('\TypechoPlugin\WiShop\Plugin', 'rankingPostIds')) {
+                return [];
+            }
+            $cacheKey = 'sidebar_rank_shop_' . $orderby . '_' . $count;
+            $cached = function_exists('wi_cache_get') ? wi_cache_get($cacheKey) : null;
+            if (is_array($cached)) {
+                return $cached;
+            }
+            $items = [];
+            try {
+                $rankRows = \TypechoPlugin\WiShop\Plugin::rankingPostIds($orderby, $count);
+                if (is_array($rankRows) && !empty($rankRows)) {
+                    $orderedIds = [];
+                    $metricMap = [];
+                    foreach ($rankRows as $rr) {
+                        if (!is_array($rr)) {
+                            continue;
+                        }
+                        $rcid = intval($rr['cid'] ?? 0);
+                        if ($rcid > 0) {
+                            $orderedIds[] = $rcid;
+                            $metricMap[$rcid] = max(0, intval($rr['metric'] ?? 0));
+                        }
+                    }
+                    if (!empty($orderedIds)) {
+                        $db = \Typecho\Db::get();
+                        $prefix = $db->getPrefix();
+                        $cidIn = implode(',', array_unique($orderedIds));
+                        $postRows = $db->fetchAll(
+                            $db->query(
+                                "SELECT cid, title, slug, created FROM `{$prefix}contents` "
+                                . "WHERE cid IN ({$cidIn}) AND type = 'post' AND status = 'publish' "
+                                . "AND (password IS NULL OR password = '')"
+                            )
+                        ) ?: [];
+                        $byCid = [];
+                        foreach ($postRows as $pr) {
+                            $byCid[intval($pr['cid'])] = $pr;
+                        }
+                        foreach ($orderedIds as $rcid) {
+                            if (!isset($byCid[$rcid])) {
+                                continue;
+                            }
+                            $row = $byCid[$rcid];
+                            $items[] = [
+                                'cid'       => $rcid,
+                                'title'     => (string) $row['title'],
+                                'permalink' => wi_sb_post_permalink($row),
+                                'metric'    => $metricMap[$rcid] ?? 0,
+                            ];
+                        }
+                    }
+                }
+                if (function_exists('wi_cache_set')) {
+                    wi_cache_set($cacheKey, $items, 180);
+                }
+            } catch (\Throwable $e) {
+                $items = [];
+            }
+            return $items;
         }
 
         // 前缀 sidebar_rank_ 与 FavService::toggle() 的 cacheFlush('sidebar_rank_') 对齐
@@ -670,6 +749,34 @@ if (!function_exists('wi_render_single_sidebar_widget')) {
         $type = (string) ($widget['type'] ?? '');
         $cfg = isset($widget['config']) && is_array($widget['config']) ? $widget['config'] : [];
 
+        // 0. 商城资源购买信息组件（软桥接 WiShop，停用插件或非付费文章返回空串）
+        if ($type === 'sidebar_post_pay') {
+            if (!function_exists('wi_wishop_enabled') || !wi_wishop_enabled()
+                || !class_exists('\TypechoPlugin\WiShop\Plugin')
+                || !method_exists('\TypechoPlugin\WiShop\Plugin', 'renderPostPayCard')) {
+                return;
+            }
+            $cid = (is_object($archive) && isset($archive->cid)) ? intval($archive->cid) : 0;
+            if ($cid <= 0) {
+                return;
+            }
+            try {
+                $payHtml = (string) \TypechoPlugin\WiShop\Plugin::renderPostPayCard($cid, [
+                    'is_downurl_count' => wi_sb_bool($cfg, 'is_downurl_count', true),
+                    'is_modified_date' => wi_sb_bool($cfg, 'is_modified_date', true),
+                    'is_sales_count'   => wi_sb_bool($cfg, 'is_sales_count', true),
+                    'resize_position'  => (isset($cfg['resize_position']) && $cfg['resize_position'] === 'top') ? 'top' : 'bottom',
+                    'footer_text'      => trim((string) ($cfg['footer_text'] ?? '')),
+                ]);
+                if ($payHtml !== '') {
+                    echo $payHtml;
+                }
+            } catch (\Throwable $e) {
+                // 静默降级
+            }
+            return;
+        }
+
         // 1. 自动 H 目录导航
         if ($type === 'sidebar_toc') {
             $showTocGlobal = array_key_exists('show_sidebar_toc', $ctx) ? (bool) $ctx['show_sidebar_toc'] : true;
@@ -851,14 +958,14 @@ if (!function_exists('wi_render_single_sidebar_widget')) {
             return;
         }
 
-        // 4. 排行榜展示（阅读/点赞/收藏/评论 彩色序号排行）
+        // 4. 排行榜展示（阅读/点赞/收藏/评论/商城下载量/商城销量 彩色序号排行）
         if ($type === 'sidebar_ranking') {
             $title = trim((string) ($cfg['title'] ?? '热门排行'));
             if ($title === '') {
                 $title = '热门排行';
             }
             $orderby = trim((string) ($cfg['orderby'] ?? 'views'));
-            if (!in_array($orderby, ['views', 'likes', 'favs', 'comments'], true)) {
+            if (!in_array($orderby, ['views', 'likes', 'favs', 'comments', 'down_num', 'pay_num'], true)) {
                 $orderby = 'views';
             }
             $count = max(1, min(12, intval($cfg['count'] ?? 6)));
@@ -870,6 +977,8 @@ if (!function_exists('wi_render_single_sidebar_widget')) {
                 'likes'    => 'thumbs-up',
                 'favs'     => 'bookmark',
                 'comments' => 'comment',
+                'down_num' => 'layers',
+                'pay_num'  => 'fire',
             ];
             $metricIcon = $metricIconMap[$orderby] ?? 'eye';
             ?>

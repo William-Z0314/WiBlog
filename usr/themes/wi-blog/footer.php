@@ -498,6 +498,8 @@ $wiBlogConfig = [
 <?php endif; ?>
 
 <?php wi_render_popups($this); ?>
+<?php if (function_exists('wi_van_render_illust_popup')) { wi_van_render_illust_popup(); } ?>
+<?php if (function_exists('wi_van_render_footer_promo')) { wi_van_render_footer_promo($this); } ?>
 
 <script>window.WiBlogConfig=<?php echo json_encode($wiBlogConfig, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP); ?>;</script>
 <script defer src="<?php echo wi_theme_asset('assets/js/core.min.js'); ?>?v=<?php echo wi_esc(wi_asset_ver('assets/js/core.min.js')); ?>"></script>
@@ -507,9 +509,67 @@ $wiBlogConfig = [
 <?php if ($isSingleView): ?>
 <script defer src="<?php echo wi_theme_asset('assets/js/post-enhance.min.js'); ?>?v=<?php echo wi_esc(wi_asset_ver('assets/js/post-enhance.min.js')); ?>"></script>
 <?php endif; ?>
+<?php
+$vanLoadJsFooter = function_exists('wi_van_should_load_js') && wi_van_should_load_js($this);
+if ($vanLoadJsFooter && is_file(__DIR__ . '/assets/js/van-fx.min.js')):
+    $wiVanConfig = function_exists('wi_van_front_config') ? wi_van_front_config($this) : [];
+?>
+<script>window.WiVanConfig=<?php echo json_encode($wiVanConfig, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP); ?>;</script>
+<script defer src="<?php echo wi_theme_asset('assets/js/van-fx.min.js'); ?>?v=<?php echo wi_esc(wi_asset_ver('assets/js/van-fx.min.js')); ?>"></script>
+<?php endif; ?>
+<?php
+$wishopFrontJs = (function_exists('wi_wishop_should_load_front_assets') && wi_wishop_should_load_front_assets($this))
+    ? wi_wishop_asset_url('wishop-front', 'js')
+    : '';
+if ($wishopFrontJs !== ''):
+    $wsNonce = '';
+    try {
+        $sec = (isset($this->security) && is_object($this->security)) ? $this->security : \Widget\Security::alloc();
+        $wsNonce = (string) $sec->getToken($currentUri !== '' ? $currentUri : '/');
+    } catch (\Throwable $e) {
+        $wsNonce = '';
+    }
+    $wsCoinName = '金币';
+    $wsCoinRate = 10;
+    $wsShopMode = 'all';
+    if (class_exists('\TypechoPlugin\WiShop\Db') && method_exists('\TypechoPlugin\WiShop\Db', 'setting')) {
+        try {
+            $cn = trim((string) \TypechoPlugin\WiShop\Db::setting('shop_coin_name', '金币'));
+            if ($cn !== '') {
+                $wsCoinName = $cn;
+            }
+            $cr = intval(\TypechoPlugin\WiShop\Db::setting('shop_coin_rate', 10));
+            if ($cr > 0) {
+                $wsCoinRate = $cr;
+            }
+            $sm = trim((string) \TypechoPlugin\WiShop\Db::setting('shop_mode', 'all'));
+            if ($sm !== '') {
+                $wsShopMode = $sm;
+            }
+        } catch (\Throwable $e) {
+            $wsCoinName = '金币';
+        }
+    }
+    $wiShopConfig = [
+        'actionUrl'  => wi_url('action/wishop'),
+        'captchaUrl' => wi_url('action/wishop?do=captcha-img'),
+        'nonce'      => $wsNonce,
+        'coinName'   => $wsCoinName,
+        'coinRate'   => $wsCoinRate,
+        'loggedIn'   => $isLoggedIn,
+        'loginUrl'   => $loginUrl,
+        'userUrl'    => wi_home_url('user'),
+        'vipUrl'     => wi_home_url('vip-prices'),
+        'shopMode'   => $wsShopMode,
+        'siteUrl'    => (string) $this->options->siteUrl,
+    ];
+?>
+<script>window.WiShopConfig=<?php echo json_encode($wiShopConfig, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP); ?>;</script>
+<script defer src="<?php echo wi_esc($wishopFrontJs); ?>"></script>
+<?php endif; ?>
 <?php if ($optSpeculationRules): ?>
 <script type="speculationrules">
-{"prerender":[{"where":{"and":[{"href_matches":"/*"},{"not":{"href_matches":["/admin/*","/action/*","/go/*","/logout*","/feed*","/sitemap*","/search/*"]}},{"not":{"href_matches":{"search":"(.+)"}}},{"not":{"selector_matches":"[rel~=\"nofollow\"],[data-no-prefetch],[download]"}}]},"eagerness":"moderate"}],"prefetch":[{"where":{"and":[{"href_matches":"/*"},{"not":{"href_matches":["/admin/*","/action/*","/go/*","/logout*","/feed*","/sitemap*","/search/*"]}},{"not":{"href_matches":{"search":"(.+)"}}},{"not":{"selector_matches":"[rel~=\"nofollow\"],[data-no-prefetch],[download]"}}]},"eagerness":"conservative"}]}
+{"prerender":[{"where":{"and":[{"href_matches":"/*"},{"not":{"href_matches":["/admin/*","/action/*","/go/*","/go-link*","/goto*","/user/*","/user","/vip-prices*","/pay/*","/logout*","/feed*","/sitemap*","/search/*"]}},{"not":{"href_matches":{"search":"(.+)"}}},{"not":{"selector_matches":"[rel~=\"nofollow\"],[data-no-prefetch],[download]"}}]},"eagerness":"moderate"}],"prefetch":[{"where":{"and":[{"href_matches":"/*"},{"not":{"href_matches":["/admin/*","/action/*","/go/*","/go-link*","/goto*","/user/*","/user","/vip-prices*","/pay/*","/logout*","/feed*","/sitemap*","/search/*"]}},{"not":{"href_matches":{"search":"(.+)"}}},{"not":{"selector_matches":"[rel~=\"nofollow\"],[data-no-prefetch],[download]"}}]},"eagerness":"conservative"}]}
 </script>
 <?php endif; ?>
 <?php if ($isCustomizerPreview): ?>

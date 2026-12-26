@@ -3,6 +3,12 @@
 if (!function_exists('wi_theme_options')) {
     require_once __DIR__ . '/inc/theme-options.php';
 }
+if (!function_exists('wi_van_should_load_css') && file_exists(__DIR__ . '/inc/van-hooks.php')) {
+    require_once __DIR__ . '/inc/van-hooks.php';
+}
+if (function_exists('wi_van_capture_aff_cookie')) {
+    wi_van_capture_aff_cookie();
+}
 
 $themeOpts = wi_theme_options();
 $isCustomizerPreview = wi_is_customizer_preview();
@@ -60,6 +66,17 @@ if ($enableMobileBar) {
 if ($isCustomizerPreview) {
     $bodyClass .= ' is-customizer-preview';
 }
+if (function_exists('wi_van_body_classes')) {
+    $bodyClass .= wi_van_body_classes($this);
+}
+
+$vanLoadCss = function_exists('wi_van_should_load_css') && wi_van_should_load_css($this);
+$vanInlineHeadCss = function_exists('wi_van_inline_head_css') ? wi_van_inline_head_css($this) : '';
+$vanBrandClass = function_exists('wi_van_brand_class') ? wi_van_brand_class() : '';
+$vanTagSuffix = ($this->is('tag') && function_exists('wi_van_tag_title_suffix')) ? wi_van_tag_title_suffix() : '';
+$wishopFrontCss = (function_exists('wi_wishop_should_load_front_assets') && wi_wishop_should_load_front_assets($this))
+    ? wi_wishop_asset_url('wishop-front', 'css')
+    : '';
 
 $heroKeywords = wi_parse_list(wi_opt('heroKeywords', '技术,教程,Linux,开发,笔记,工具'));
 $navCategories = wi_top_categories(6);
@@ -261,7 +278,7 @@ if (!$isCustomizerPreview && !$isAjaxReq && PHP_SAPI !== 'cli'
     <meta name="renderer" content="webkit">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <script>(function(){try{var s=localStorage.getItem('wi-theme'),d=<?php echo json_encode($defaultColorMode); ?>,k=(s==='dark'||s==='light')?(s==='dark'):(d==='dark'?true:(d==='light'?false:!!(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)));if(k)document.documentElement.setAttribute('data-theme','dark');}catch(e){}})();</script>
-    <title><?php if ($seoTitle !== ''): ?><?php echo wi_esc($seoTitle . $titleSep . $siteTitleText); ?><?php else: ?><?php $this->archiveTitle([
+    <title><?php if ($seoTitle !== ''): ?><?php echo wi_esc($seoTitle . $titleSep . $siteTitleText); ?><?php elseif ($this->is('tag') && $vanTagSuffix !== ''): ?><?php echo wi_esc(trim((string) $this->getArchiveTitle()) . $vanTagSuffix . $titleSep . $siteTitleText); ?><?php else: ?><?php $this->archiveTitle([
             'category' => '分类 %s 下的文章',
             'search'   => '包含关键字 %s 的文章',
             'tag'      => '标签 %s 下的文章',
@@ -294,8 +311,17 @@ if (!$isCustomizerPreview && !$isAjaxReq && PHP_SAPI !== 'cli'
     <?php else: ?>
     <link rel="stylesheet" href="<?php echo wi_theme_asset('assets/css/archive.min.css'); ?>?v=<?php echo wi_esc(wi_asset_ver('assets/css/archive.min.css')); ?>">
     <?php endif; ?>
+    <?php if ($vanLoadCss && is_file(__DIR__ . '/assets/css/van-fx.min.css')): ?>
+    <link rel="stylesheet" href="<?php echo wi_theme_asset('assets/css/van-fx.min.css'); ?>?v=<?php echo wi_esc(wi_asset_ver('assets/css/van-fx.min.css')); ?>">
+    <?php endif; ?>
+    <?php if ($wishopFrontCss !== ''): ?>
+    <link rel="stylesheet" href="<?php echo wi_esc($wishopFrontCss); ?>">
+    <?php endif; ?>
     <?php if ($dynamicThemeCss !== ''): ?>
     <style id="wi-theme-vars"><?php echo $dynamicThemeCss; ?></style>
+    <?php endif; ?>
+    <?php if ($vanInlineHeadCss !== ''): ?>
+    <style id="wi-van-cursor"><?php echo $vanInlineHeadCss; ?></style>
     <?php endif; ?>
     <?php if ($customHeadCss !== '' || $isCustomizerPreview): ?>
     <style id="wi-custom-css"><?php echo $customHeadCss; ?></style>
@@ -318,7 +344,7 @@ if (!$isCustomizerPreview && !$isAjaxReq && PHP_SAPI !== 'cli'
 
 <header class="site-header" id="siteHeader">
     <div class="container header-inner">
-        <a class="brand<?php echo !empty($brandMedia['has_custom_dark']) ? ' has-dark-logo' : ''; ?>" href="<?php $this->options->siteUrl(); ?>" title="<?php echo wi_esc($siteTitleText); ?>">
+        <a class="brand<?php echo !empty($brandMedia['has_custom_dark']) ? ' has-dark-logo' : ''; ?><?php echo wi_esc($vanBrandClass); ?>" href="<?php $this->options->siteUrl(); ?>" title="<?php echo wi_esc($siteTitleText); ?>">
             <?php if (!empty($brandMedia['has_custom_light'])): ?>
                 <img class="brand-logo brand-logo-light" src="<?php echo wi_esc($brandMedia['logo_light']); ?>" alt="<?php echo wi_esc($siteTitleText); ?>" width="32" height="32" decoding="async">
             <?php else: ?>
@@ -468,6 +494,7 @@ if (!$isCustomizerPreview && !$isAjaxReq && PHP_SAPI !== 'cli'
         </nav>
 
         <div class="header-actions">
+            <?php if (function_exists('wi_van_render_header_vip_btn')) { wi_van_render_header_vip_btn(); } ?>
             <?php if ($enableTranslate): ?>
                 <div class="wi-lang-wrap" id="wiLangWrap">
                     <button class="icon-btn wi-lang-btn" id="wiLangToggle" type="button" aria-haspopup="true" aria-expanded="false" aria-label="切换语言" title="切换语言">
@@ -502,6 +529,21 @@ if (!$isCustomizerPreview && !$isAjaxReq && PHP_SAPI !== 'cli'
             <?php endif; ?>
 
             <?php if ($isLoggedIn): ?>
+                <?php
+                $wishopUserHeaderHtml = '';
+                if (function_exists('wi_wishop_enabled') && wi_wishop_enabled()
+                    && class_exists('\TypechoPlugin\WiShop\Plugin')
+                    && method_exists('\TypechoPlugin\WiShop\Plugin', 'renderUserHeaderWidget')) {
+                    try {
+                        $wishopUserHeaderHtml = (string) \TypechoPlugin\WiShop\Plugin::renderUserHeaderWidget($currentUser);
+                    } catch (\Throwable $e) {
+                        $wishopUserHeaderHtml = '';
+                    }
+                }
+                ?>
+                <?php if ($wishopUserHeaderHtml !== ''): ?>
+                    <?php echo $wishopUserHeaderHtml; ?>
+                <?php else: ?>
                 <div class="header-user-menu" id="headerUserMenu">
                     <button class="header-user-trigger" id="headerUserToggle" type="button" aria-haspopup="true" aria-expanded="false" title="<?php echo wi_esc($userScreenName); ?>">
                         <span class="header-user-avatar" aria-hidden="true"><?php echo wi_esc($userInitial); ?></span>
@@ -552,6 +594,7 @@ if (!$isCustomizerPreview && !$isAjaxReq && PHP_SAPI !== 'cli'
                         </a>
                     </div>
                 </div>
+                <?php endif; ?>
             <?php elseif ($enableUserLogin): ?>
                 <a class="icon-btn header-user" href="<?php echo wi_esc($loginUrl); ?>"<?php if ($enablePopupLogin): ?> data-auth-open="login"<?php endif; ?> aria-label="登录或注册" title="登录 / 注册">
                     <?php echo wi_icon('user'); ?>

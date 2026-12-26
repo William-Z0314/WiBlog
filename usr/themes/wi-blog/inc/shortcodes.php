@@ -55,14 +55,15 @@ function wi_strip_shortcodes($raw)
         return '';
     }
 
-    // 完全移除所有隐藏/权限短代码整块内容（[ri-login-hide]/[ri-reply-hide]/[ri-hide]/[hide]），严防泄露
+    // 完全移除所有隐藏/权限短代码整块内容（[ri-login-hide]/[ri-reply-hide]/[ri-hide]/[rihide]/[wi-pay-hide]/[hide]），严防泄露
     if (function_exists('wi_strip_hidden_shortcodes')) {
         $text = wi_strip_hidden_shortcodes($text);
     } else {
-        $text = (string) preg_replace('/\[(ri-(?:login-|reply-)?hide|hide)\b[^\]]*\].*?\[\/\1\]/is', '', $text);
+        $text = (string) preg_replace('/\[(ri-(?:login-|reply-)?hide|rihide|wi-pay-hide|hide)\b[^\]]*\].*?\[\/\1\]/is', '', $text);
+        $text = (string) preg_replace('/\[(ri-(?:login-|reply-)?hide|rihide|wi-pay-hide|hide)\b[^\]]*\].*/is', '', $text);
     }
-    // 移除自闭合或结构化短代码（含可选闭合块，保留 [wi-vps] 等内部简述时仅去标签）
-    $text = (string) preg_replace('/\[\/?(?:ri|wi)-[a-z0-9_-]+[^\]]*\]/i', '', $text);
+    // 移除自闭合或结构化短代码（含 [wi-lottery]）
+    $text = (string) preg_replace('/\[\/?(?:ri|wi)[_-][a-z0-9_-]+[^\]]*\]/i', '', $text);
 
     return $text;
 }
@@ -337,6 +338,143 @@ function wi_shortcode_render_coupon($attrs, $inner = '')
     }
     $html .= '</div></div>';
 
+    return $html;
+}
+
+/**
+ * 渲染 [wi-lottery id="N"] 互动抽奖卡片
+ */
+function wi_shortcode_render_lottery($attrs, int $postCid = 0): string
+{
+    $lotteryId = isset($attrs['id']) ? intval($attrs['id']) : 0;
+    if ($lotteryId <= 0) {
+        return '';
+    }
+    if (function_exists('wi_van_page_has_lottery')) {
+        wi_van_page_has_lottery(null, true);
+    }
+
+    $lottery = null;
+    $participantCount = 0;
+    $winners = [];
+
+    try {
+        $db = \Typecho\Db::get();
+        $lottery = $db->fetchRow(
+            $db->select()
+                ->from('table.wi_lotteries')
+                ->where('id = ?', $lotteryId)
+                ->limit(1)
+        );
+        if (!is_array($lottery) || empty($lottery)) {
+            return '';
+        }
+
+        $cntRow = $db->fetchRow(
+            $db->select('COUNT(*) AS total')
+                ->from('table.wi_lottery_participants')
+                ->where('lottery_id = ?', $lotteryId)
+        );
+        $participantCount = $cntRow ? max(0, intval($cntRow['total'])) : 0;
+
+        if ((string) ($lottery['status'] ?? '') === 'completed') {
+            $winners = $db->fetchAll(
+                $db->select('user_name', 'uid', 'participation_type')
+                    ->from('table.wi_lottery_participants')
+                    ->where('lottery_id = ?', $lotteryId)
+                    ->where('is_winner = ?', 1)
+                    ->order('id', \Typecho\Db::SORT_ASC)
+                    ->limit(50)
+            ) ?: [];
+        }
+    } catch (\Throwable $e) {
+        // 表尚未安装时静默降级，绝不报错
+        return '';
+    }
+
+    $title = trim((string) ($lottery['title'] ?? '互动抽奖活动'));
+    $desc = trim((string) ($lottery['description'] ?? ''));
+    $prizeName = trim((string) ($lottery['prize_name'] ?? '神秘奖品'));
+    $prizeCount = max(1, intval($lottery['prize_count'] ?? 1));
+    $mode = (string) ($lottery['participate_mode'] ?? 'both');
+    if (!in_array($mode, ['comment', 'like', 'both'], true)) {
+        $mode = 'both';
+    }
+    $endTime = intval($lottery['end_time'] ?? 0);
+    $status = (string) ($lottery['status'] ?? 'active');
+    $isExpired = ($endTime > 0 && $endTime < time());
+    $isActive = ($status === 'active' && !$isExpired);
+
+    $statusLabel = '进行中';
+    $statusClass = 'is-active';
+    if ($status === 'completed') {
+        $statusLabel = '已开奖';
+        $statusClass = 'is-completed';
+    } elseif ($status === 'cancelled') {
+        $statusLabel = '已取消';
+        $statusClass = 'is-cancelled';
+    } elseif ($isExpired) {
+        $statusLabel = '已截止';
+        $statusClass = 'is-expired';
+    }
+
+    $modeLabelMap = [
+        'comment' => '发表评论即可参与',
+        'like'    => '点击下方按钮点赞参与',
+        'both'    => '发表评论或点击点赞均可参与',
+    ];
+    $modeHint = $modeLabelMap[$mode] ?? $modeLabelMap['both'];
+    $joinEndpoint = wi_url('action/wiadmin?do=lottery-join');
+
+    $html = '<div class="van-lottery-card ' . wi_esc($statusClass) . '" data-lottery-card="' . $lotteryId . '">';
+    $html .= '<div class="van-lottery-head">';
+    $html .= '<div class="van-lottery-title-wrap">' . wi_icon('gift', 'van-lottery-icon') . '<h4 class="van-lottery-title">' . wi_esc($title) . '</h4></div>';
+    $html .= '<span class="van-lottery-badge ' . wi_esc($statusClass) . '">' . wi_esc($statusLabel) . '</span>';
+    $html .= '</div>';
+
+    if ($desc !== '') {
+        $html .= '<p class="van-lottery-desc">' . nl2br(wi_esc($desc)) . '</p>';
+    }
+
+    $html .= '<div class="van-lottery-meta">';
+    $html .= '<div class="van-lottery-meta-item"><span>奖品</span><strong>' . wi_esc($prizeName) . ' × ' . $prizeCount . '</strong></div>';
+    $html .= '<div class="van-lottery-meta-item"><span>当前参与</span><strong data-lottery-count="' . $lotteryId . '">' . $participantCount . ' 人次</strong></div>';
+    $html .= '<div class="van-lottery-meta-item"><span>截止时间</span><strong>' . ($endTime > 0 ? wi_esc(date('Y-m-d H:i', $endTime)) : '长期有效') . '</strong></div>';
+    $html .= '</div>';
+
+    $html .= '<div class="van-lottery-foot">';
+    $html .= '<span class="van-lottery-rule">' . wi_icon('info') . wi_esc($modeHint) . '</span>';
+    $html .= '<div class="van-lottery-actions">';
+    if ($isActive && ($mode === 'like' || $mode === 'both')) {
+        $html .= '<button type="button" class="btn btn-primary btn-sm wi-lottery-like-btn" data-lottery-id="' . $lotteryId . '" data-endpoint="' . wi_esc($joinEndpoint) . '">'
+            . wi_icon('thumbs-up') . '<span>点赞参与抽奖</span></button>';
+    }
+    if ($isActive && ($mode === 'comment' || $mode === 'both')) {
+        $html .= '<a class="btn btn-ghost btn-sm" href="#comments">' . wi_icon('comment') . '<span>去评论参与</span></a>';
+    }
+    $html .= '</div>';
+    $html .= '</div>';
+
+    if ($status === 'completed') {
+        $html .= '<div class="van-lottery-winners">';
+        $html .= '<div class="van-lottery-winners-head">' . wi_icon('award') . '<span>中奖名单</span></div>';
+        if (!empty($winners)) {
+            $html .= '<div class="van-lottery-winners-list">';
+            foreach ($winners as $w) {
+                $wName = trim((string) ($w['user_name'] ?? ''));
+                if ($wName === '') {
+                    $wName = '幸运读者';
+                }
+                $html .= '<span class="van-lottery-winner-chip">' . wi_esc($wName) . '</span>';
+            }
+            $html .= '</div>';
+        } else {
+            $html .= '<p class="van-lottery-empty">本次活动暂无中奖记录。</p>';
+        }
+        $html .= '</div>';
+    }
+
+    $html .= '</div>';
     return $html;
 }
 
@@ -687,6 +825,35 @@ function wi_shortcodes_render($archive, $echo = true, $skipFirstImgLazy = true)
 
     $loginUrl = wi_login_url($permalink);
 
+    // 0. [rihide] / [ri-hide] / [wi-pay-hide] 付费查看隐藏短代码（软桥接 WiShop\Plugin::renderPayShortcode）
+    if (stripos($html, '[rihide') !== false || stripos($html, '[ri-hide') !== false || stripos($html, '[wi-pay-hide') !== false) {
+        $html = (string) preg_replace_callback(
+            '/(?:<p>\s*)?\[(rihide|ri-hide|wi-pay-hide)\b[^\]]*\](?:\s*<\/p>)?(.*?)(?:<p>\s*)?\[\/\1\](?:\s*<\/p>)?/is',
+            static function ($matches) use ($cid) {
+                $inner = trim((string) $matches[2]);
+                if (function_exists('wi_wishop_enabled') && wi_wishop_enabled()
+                    && class_exists('\TypechoPlugin\WiShop\Plugin')
+                    && method_exists('\TypechoPlugin\WiShop\Plugin', 'renderPayShortcode')) {
+                    try {
+                        $rendered = (string) \TypechoPlugin\WiShop\Plugin::renderPayShortcode($cid, $inner);
+                        if ($rendered !== '') {
+                            return $rendered;
+                        }
+                    } catch (\Throwable $e) {
+                        // 异常时回退锁定提示，严防付费内容泄露
+                    }
+                }
+                return '<div class="wi-hide-box is-locked is-pay-hide">'
+                    . '<div class="wi-hide-head"><span class="wi-hide-head-title">' . wi_icon('lock') . '付费隐藏内容</span></div>'
+                    . '<div class="wi-hide-body wi-hide-locked-row">'
+                    . '<span class="wi-hide-tip">此处为付费查看内容，商城功能当前未开启，暂不支持解锁。</span>'
+                    . '</div>'
+                    . '</div>';
+            },
+            $html
+        );
+    }
+
     // 1. [ri-login-hide]...[/ri-login-hide]
     if (stripos($html, '[ri-login-hide') !== false) {
         $html = (string) preg_replace_callback(
@@ -896,6 +1063,22 @@ function wi_shortcodes_render($archive, $echo = true, $skipFirstImgLazy = true)
             },
             $html
         );
+    }
+
+    // 13. [wi-lottery id="N"] 互动抽奖卡片
+    if (stripos($html, '[wi-lottery') !== false) {
+        $html = (string) preg_replace_callback(
+            '/(?:<p>\s*)?\[wi-lottery([^\]]*?)\/?\](?:\s*\[\/wi-lottery\])?(?:\s*<\/p>)?/is',
+            static function ($matches) use ($cid) {
+                return wi_shortcode_render_lottery(wi_parse_shortcode_attrs($matches[1]), $cid);
+            },
+            $html
+        );
+    }
+
+    // 14. 正文外链白名单安全中转重写（仅当 van_enhance.go_link_on 开启时生效）
+    if (function_exists('wi_van_rewrite_external_links')) {
+        $html = wi_van_rewrite_external_links($html);
     }
 
     $html = wi_optimize_content_images($html, (bool) $skipFirstImgLazy);

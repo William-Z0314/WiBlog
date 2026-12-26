@@ -144,6 +144,119 @@ if (!function_exists('wi_default_theme_options')) {
 
             // 商城占位（明确关闭）
             'shop_mode'                   => 'close',
+
+            // Van 1: 功能增强（全默认关闭，零性能开销）
+            'van_enhance'                 => [
+                'logo_shine'           => false,
+                'header_vip_btn'       => false,
+                'header_vip_url'       => '/vip-prices',
+                'illust_popup'         => false,
+                'illust_popup_img'     => '',
+                'illust_popup_title'   => '',
+                'illust_popup_html'    => '',
+                'copy_notice'          => false,
+                'copy_notice_text'     => '转载请务必保留原文链接，申明来源，谢谢合作！',
+                'copy_notice_min_len'  => 20,
+                'tag_title_suffix_on'  => false,
+                'tag_title_suffix'     => '',
+                'leave_title_on'       => false,
+                'leave_title_text'     => '',
+                'random_views_on'      => false,
+                'random_views_max'     => 20,
+                'delete_post_media'    => false,
+                'auto_tag_on_publish'  => false,
+                'barrage_on'           => false,
+                'barrage_max_rows'     => 3,
+                'barrage_bg_color'     => 'rgba(15,23,42,0.72)',
+                'go_link_on'           => false,
+                'go_link_whitelist'    => '',
+                'footer_promo_on'      => false,
+                'footer_promo_single'  => false,
+                'footer_promo_tag'     => 'NEW',
+                'footer_promo_title'   => '',
+                'footer_promo_btn'     => '查看详情',
+                'footer_promo_url'     => '',
+                'reading_heartbeat_on' => false,
+            ],
+
+            // Van 2: 网站防复制保护（12 项，全默认关闭；管理员默认豁免）
+            'van_protect'                 => [
+                'disable_right_click'  => false,
+                'disable_select_text'  => false,
+                'disable_drag_image'   => false,
+                'disable_devtools'     => false,
+                'disable_print'        => false,
+                'disable_view_source'  => false,
+                'disable_save_page'    => false,
+                'disable_select_all'   => false,
+                'disable_copy'         => false,
+                'disable_cut'          => false,
+                'exempt_admin'         => true,
+                'exempt_logged_in'     => false,
+            ],
+
+            // Van 3: 特效美化（全默认关闭，零外部 CDN）
+            'van_beautify'                => [
+                'custom_cursor'        => false,
+                'cursor_default_url'   => '',
+                'cursor_hover_url'     => '',
+                'mouse_follow'         => false,
+                'click_boom'           => false,
+                'click_love'           => false,
+                'cherry_fall'          => false,
+                'custom_scrollbar'     => false,
+                'text_input_boom'      => false,
+            ],
+
+            // Van 4: 独立页面配置
+            'van_pages'                   => [
+                'notice_head_on'       => true,
+                'notice_head_bg'       => '',
+                'notice_head_subtitle' => '',
+                'notice_items'         => [],
+                'qq_head_on'           => true,
+                'qq_head_bg'           => '',
+                'qq_head_subtitle'     => '',
+                'qq_groups'            => [],
+                'qq_footer_notes'      => [],
+                'service_bg'           => '',
+                'service_title'        => '',
+                'service_subtitle'     => '',
+                'service_sales_title'  => '销售与售后咨询',
+                'service_sales_list'   => [],
+                'service_biz_title'    => '商务与合作咨询',
+                'service_biz_list'     => [],
+                'vip1_bg'              => '',
+                'vip1_highlights'      => [],
+                'vip1_plans'           => [],
+                'vip1_perks_title'     => '会员尊享特权',
+                'vip1_perks_desc'      => '',
+                'vip1_perks'           => [],
+                'vip1_faq_title'       => '常见问题',
+                'vip1_faq_desc'        => '',
+                'vip1_faqs'            => [],
+                'vip2_bg'              => '',
+                'vip2_hero_img'        => '',
+                'vip2_hero'            => [],
+                'vip2_plans_title'     => '会员价格',
+                'vip2_plans_desc'      => '',
+                'vip2_plans'           => [],
+                'vip2_perks_title'     => '会员尊享特权',
+                'vip2_perks_desc'      => '',
+                'vip2_perks'           => [],
+                'vip2_faq_title'       => '常见问题',
+                'vip2_faq_desc'        => '',
+                'vip2_faqs'            => [],
+                'vip2_side_title'      => '特权说明',
+                'vip2_side_btn'        => '开通会员',
+                'vip2_side_url'        => '/vip-prices',
+                'vip2_side_items'      => [],
+                'links_banner_on'      => false,
+                'links_banner_img'     => '',
+                'links_banner_title'   => '',
+                'links_banner_subtitle'=> '',
+                'links_notice_html'    => '',
+            ],
         ];
     }
 }
@@ -310,7 +423,47 @@ if (!function_exists('wi_theme_options')) {
             }
         }
 
+        // 深度合并 Van 4 组嵌套配置，避免部分保存覆盖默认子键
+        foreach (['van_enhance', 'van_protect', 'van_beautify', 'van_pages'] as $vanKey) {
+            if (isset($defaults[$vanKey]) && is_array($defaults[$vanKey])) {
+                $loadedGroup = (isset($opts[$vanKey]) && is_array($opts[$vanKey])) ? $opts[$vanKey] : [];
+                $opts[$vanKey] = array_merge($defaults[$vanKey], $loadedGroup);
+            }
+        }
+
         return $cached = $opts;
+    }
+}
+
+if (!function_exists('wi_van_group')) {
+    /**
+     * 读取指定 Van 配置分组（van_enhance / van_protect / van_beautify / van_pages）
+     */
+    function wi_van_group(string $group): array
+    {
+        $opts = wi_theme_options();
+        return (isset($opts[$group]) && is_array($opts[$group])) ? $opts[$group] : [];
+    }
+}
+
+if (!function_exists('wi_wishop_enabled')) {
+    /**
+     * 软探测 WiShop 独立商城插件是否已激活且未处于关闭模式（停用时 0 报错、0 额外 SQL）
+     */
+    function wi_wishop_enabled(): bool
+    {
+        static $enabled = null;
+        if ($enabled !== null) {
+            return $enabled;
+        }
+        if (!class_exists('\TypechoPlugin\WiShop\Db')) {
+            return $enabled = false;
+        }
+        try {
+            return $enabled = (bool) \TypechoPlugin\WiShop\Db::isEnabled();
+        } catch (\Throwable $e) {
+            return $enabled = false;
+        }
     }
 }
 

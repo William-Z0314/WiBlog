@@ -1880,6 +1880,23 @@ if (!function_exists('wi_home_render_stats')) {
                         $itLabel = '今日新增用户';
                     }
                     break;
+                case 'vip_users':
+                case 'count_user_vip':
+                    $itRawNum = 0;
+                    if (function_exists('wi_wishop_enabled') && wi_wishop_enabled()
+                        && class_exists('\TypechoPlugin\WiShop\Plugin')
+                        && method_exists('\TypechoPlugin\WiShop\Plugin', 'countValidVipUsers')) {
+                        try {
+                            $itRawNum = max(0, intval(\TypechoPlugin\WiShop\Plugin::countValidVipUsers()));
+                        } catch (\Throwable $e) {
+                            $itRawNum = 0;
+                        }
+                    }
+                    $itVal = (string) $itRawNum;
+                    if ($itLabel === '') {
+                        $itLabel = 'VIP 会员';
+                    }
+                    break;
                 case 'custom':
                 default:
                     $itVal = trim((string) ($it['value'] ?? ''));
@@ -1935,6 +1952,63 @@ if (!function_exists('wi_home_render_stats')) {
             </div>
         </section>
         <?php
+    }
+}
+
+if (!function_exists('wi_home_render_shop_cdk_cards')) {
+    /**
+     * 商城软桥接：优惠码 / 卡密发放展示（shop_cdk_cards）
+     * 停用 WiShop 插件时 0 报错、0 额外 SQL。
+     */
+    function wi_home_render_shop_cdk_cards($archive, array $cfg): void
+    {
+        if (!function_exists('wi_wishop_enabled') || !wi_wishop_enabled()) {
+            return;
+        }
+        if (!class_exists('\TypechoPlugin\WiShop\Plugin')
+            || !method_exists('\TypechoPlugin\WiShop\Plugin', 'renderHomeCdkCards')) {
+            return;
+        }
+        try {
+            $html = (string) \TypechoPlugin\WiShop\Plugin::renderHomeCdkCards([
+                'title'    => trim((string) ($cfg['title'] ?? '优惠码领取')),
+                'desc'     => trim((string) ($cfg['desc'] ?? ($cfg['subtitle'] ?? ''))),
+                'cdk_data' => (string) ($cfg['cdk_data'] ?? ''),
+            ]);
+            if ($html !== '') {
+                echo $html;
+            }
+        } catch (\Throwable $e) {
+            // 软桥接静默降级
+        }
+    }
+}
+
+if (!function_exists('wi_home_render_shop_vip_cards')) {
+    /**
+     * 商城软桥接：VIP 会员套餐介绍展示（shop_vip_cards）
+     * 停用 WiShop 插件时 0 报错、0 额外 SQL。
+     */
+    function wi_home_render_shop_vip_cards($archive, array $cfg): void
+    {
+        if (!function_exists('wi_wishop_enabled') || !wi_wishop_enabled()) {
+            return;
+        }
+        if (!class_exists('\TypechoPlugin\WiShop\Plugin')
+            || !method_exists('\TypechoPlugin\WiShop\Plugin', 'renderHomeVipCards')) {
+            return;
+        }
+        try {
+            $html = (string) \TypechoPlugin\WiShop\Plugin::renderHomeVipCards([
+                'title' => trim((string) ($cfg['title'] ?? '加入 VIP 尊享特权')),
+                'desc'  => trim((string) ($cfg['desc'] ?? ($cfg['subtitle'] ?? ''))),
+            ]);
+            if ($html !== '') {
+                echo $html;
+            }
+        } catch (\Throwable $e) {
+            // 软桥接静默降级
+        }
     }
 }
 
@@ -2010,6 +2084,12 @@ if (!function_exists('wi_render_home_modules')) {
                     break;
                 case 'coupons':
                     wi_home_render_coupons($archive, $cfg);
+                    break;
+                case 'shop_cdk_cards':
+                    wi_home_render_shop_cdk_cards($archive, $cfg);
+                    break;
+                case 'shop_vip_cards':
+                    wi_home_render_shop_vip_cards($archive, $cfg);
                     break;
                 case 'stats':
                     wi_home_render_stats($archive, $cfg);

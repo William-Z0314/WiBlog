@@ -68,11 +68,14 @@ $wiNavGroups = [
         'menus.php'          => '菜单',
     ],
     '内容与商业' => [
-        'coupons.php'    => '优惠码',
-        'links.php'      => '友链',
-        'shortlinks.php' => '短链',
-        'series.php'     => '专栏',
-        'categories.php' => '分类',
+        'coupons.php'       => '优惠码',
+        'links.php'         => '友链',
+        'shortlinks.php'    => '短链',
+        'series.php'        => '专栏',
+        'categories.php'    => '分类',
+        'reading-stats.php' => '阅读统计',
+        'mail-center.php'   => '邮件群发',
+        'lottery.php'       => '互动抽奖',
     ],
     '系统与扩展' => [
         'users.php'        => '用户',
@@ -114,5 +117,10 @@ $wiAdminCssVer = is_file($wiAdminCssFile) ? (string) @filemtime($wiAdminCssFile)
                     <?php endforeach; ?>
                 </div>
             <?php endforeach; ?>
+            <?php if (class_exists('\\TypechoPlugin\\WiShop\\Db') && \TypechoPlugin\WiShop\Db::isEnabled()): ?>
+                <div class="wi-subnav-group" style="margin-left:auto;">
+                    <a href="<?php echo wiadmin_h(\Utils\Helper::url('WiShop/panels/dashboard.php')); ?>" style="background:rgba(37,99,235,.12);color:var(--wi-primary,#2563eb);font-weight:600;">商城管理 ↗</a>
+                </div>
+            <?php endif; ?>
         </nav>
         <div class="wi-panel-body">

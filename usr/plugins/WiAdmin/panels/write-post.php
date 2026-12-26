@@ -63,7 +63,53 @@ if ($cid > 0) {
     }
 }
 
+$wiShopActive = class_exists('\\TypechoPlugin\\WiShop\\Db') && \TypechoPlugin\WiShop\Db::isEnabled();
+$shopFieldKeys = [
+    'shop_price', 'shop_vip_rate', 'shop_close_novip_pay', 'shop_boosvip_free',
+    'shop_paynum', 'shop_status', 'shop_downurls', 'shop_demourl', 'shop_diy_btn',
+    'shop_extra_info', 'shop_video_enabled', 'shop_video_free', 'shop_video_list',
+];
+
 $themeFieldKeys = ['thumb', 'views', 'seo_title', 'seo_desc', 'ai_summary', 'outdated_status', 'series_id', 'likes', 'bgm_url', 'bgm_title', 'bgm_autoplay'];
+if ($wiShopActive) {
+    $themeFieldKeys = array_merge($themeFieldKeys, $shopFieldKeys);
+}
+
+$shopDefaults = [];
+if ($wiShopActive) {
+    try {
+        $shopDefaults = \TypechoPlugin\WiShop\Db::settings();
+    } catch (\Throwable $e) {
+        $shopDefaults = [];
+    }
+}
+$shopVal = static function (string $key, string $fallback = '') use ($fieldMap, $isEditing, $shopDefaults): string {
+    if (array_key_exists($key, $fieldMap)) {
+        return (string) $fieldMap[$key];
+    }
+    if (!$isEditing && array_key_exists('default_' . $key, $shopDefaults)) {
+        $dv = $shopDefaults['default_' . $key];
+        return is_array($dv) ? (string) json_encode($dv, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : (string) $dv;
+    }
+    if (!$isEditing && array_key_exists($key, $shopDefaults)) {
+        $dv = $shopDefaults[$key];
+        return is_array($dv) ? (string) json_encode($dv, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : (string) $dv;
+    }
+    return $fallback;
+};
+$fShopPrice = $shopVal('shop_price', '');
+$fShopVipRate = $shopVal('shop_vip_rate', '0.5');
+$fShopCloseNovip = $shopVal('shop_close_novip_pay', '0') === '1' ? '1' : '0';
+$fShopBoosFree = $shopVal('shop_boosvip_free', '0') === '1' ? '1' : '0';
+$fShopPaynum = $shopVal('shop_paynum', '0');
+$fShopStatus = $shopVal('shop_status', '0') === '1' ? '1' : '0';
+$fShopDownurls = $shopVal('shop_downurls', '[]');
+$fShopDemourl = $shopVal('shop_demourl', '');
+$fShopDiyBtn = $shopVal('shop_diy_btn', '');
+$fShopExtraInfo = $shopVal('shop_extra_info', '[]');
+$fShopVideoEnabled = $shopVal('shop_video_enabled', '0') === '1' ? '1' : '0';
+$fShopVideoFree = $shopVal('shop_video_free', '0') === '1' ? '1' : '0';
+$fShopVideoList = $shopVal('shop_video_list', '[]');
 $fThumb = $fieldMap['thumb'] ?? '';
 $fViews = $fieldMap['views'] ?? '0';
 $fSeoTitle = $fieldMap['seo_title'] ?? '';
@@ -527,6 +573,168 @@ include __TYPECHO_ROOT_DIR__ . '/admin/menu.php';
                         </select>
                     </div>
                 </section>
+
+                <?php if ($wiShopActive): ?>
+                <!-- 卡片 2.5：WiShop 商城与付费资源字段（仅启用 WiShop 时展示） -->
+                <details class="wi-icard wi-icard-details"<?php echo ($fShopStatus === '1' || $fShopPrice !== '' || $fShopVideoEnabled === '1') ? ' open' : ''; ?>>
+                    <summary class="wi-icard-summary">
+                        <span>商城与付费资源（WiShop）</span>
+                        <span class="wi-field-hint"><?php echo $fShopStatus === '1' ? '已启用下载' : '可选'; ?></span>
+                    </summary>
+                    <div class="wi-icard-details-body" id="wiShopFieldsBox">
+                        <div class="wi-grid-2">
+                            <div class="wi-field">
+                                <label for="wiShopPrice">售价（站内币，空=免费/非商品）</label>
+                                <input type="text" id="wiShopPrice" name="fields[shop_price]" class="wi-input wi-mono" value="<?php echo $h($fShopPrice); ?>" placeholder="如 10 或 0">
+                            </div>
+                            <div class="wi-field">
+                                <label for="wiShopVipRate">VIP 折扣（0=免费，0.5=5折，1=原价）</label>
+                                <input type="text" id="wiShopVipRate" name="fields[shop_vip_rate]" class="wi-input wi-mono" value="<?php echo $h($fShopVipRate); ?>" placeholder="0.5">
+                            </div>
+                        </div>
+
+                        <div class="wi-grid-2">
+                            <div class="wi-field">
+                                <label for="wiShopStatus">付费下载模块</label>
+                                <select id="wiShopStatus" name="fields[shop_status]" class="wi-select">
+                                    <option value="0"<?php echo $fShopStatus !== '1' ? ' selected' : ''; ?>>关闭</option>
+                                    <option value="1"<?php echo $fShopStatus === '1' ? ' selected' : ''; ?>>启用下载模块</option>
+                                </select>
+                            </div>
+                            <div class="wi-field">
+                                <label for="wiShopPaynum">已售数量</label>
+                                <input type="number" min="0" id="wiShopPaynum" name="fields[shop_paynum]" class="wi-input wi-mono" value="<?php echo $h($fShopPaynum); ?>">
+                            </div>
+                        </div>
+
+                        <div class="wi-grid-2">
+                            <div class="wi-field">
+                                <label for="wiShopCloseNovip">普通用户限制</label>
+                                <select id="wiShopCloseNovip" name="fields[shop_close_novip_pay]" class="wi-select">
+                                    <option value="0"<?php echo $fShopCloseNovip !== '1' ? ' selected' : ''; ?>>允许普通用户购买</option>
+                                    <option value="1"<?php echo $fShopCloseNovip === '1' ? ' selected' : ''; ?>>禁止普通用户购买（仅 VIP）</option>
+                                </select>
+                            </div>
+                            <div class="wi-field">
+                                <label for="wiShopBoosFree">永久会员特权</label>
+                                <select id="wiShopBoosFree" name="fields[shop_boosvip_free]" class="wi-select">
+                                    <option value="0"<?php echo $fShopBoosFree !== '1' ? ' selected' : ''; ?>>按 VIP 折扣计算</option>
+                                    <option value="1"<?php echo $fShopBoosFree === '1' ? ' selected' : ''; ?>>永久会员免费</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="wi-field">
+                            <div class="wi-field-head">
+                                <span class="wi-field-label">资源下载地址列表</span>
+                                <button type="button" class="wi-link-btn" data-shop-rep-add="downurls">+ 添加资源</button>
+                            </div>
+                            <input type="hidden" name="fields[shop_downurls]" id="wiShopDownurlsJson" value="<?php echo $h($fShopDownurls); ?>">
+                            <div id="wiShopDownurlsList" style="display:flex;flex-direction:column;gap:8px;"></div>
+                        </div>
+
+                        <div class="wi-field">
+                            <label for="wiShopDemoUrl">演示地址 URL</label>
+                            <input type="text" id="wiShopDemoUrl" name="fields[shop_demourl]" class="wi-input" value="<?php echo $h($fShopDemourl); ?>" placeholder="https://demo.example.com">
+                        </div>
+
+                        <div class="wi-field">
+                            <label for="wiShopDiyBtn">自定义按钮（格式：按钮文案|URL）</label>
+                            <input type="text" id="wiShopDiyBtn" name="fields[shop_diy_btn]" class="wi-input" value="<?php echo $h($fShopDiyBtn); ?>" placeholder="在线文档|https://docs.example.com">
+                        </div>
+
+                        <div class="wi-field">
+                            <div class="wi-field-head">
+                                <span class="wi-field-label">扩展属性（如 格式 / 版本 / 大小）</span>
+                                <button type="button" class="wi-link-btn" data-shop-rep-add="extrainfo">+ 添加属性</button>
+                            </div>
+                            <input type="hidden" name="fields[shop_extra_info]" id="wiShopExtraInfoJson" value="<?php echo $h($fShopExtraInfo); ?>">
+                            <div id="wiShopExtraInfoList" style="display:flex;flex-direction:column;gap:6px;"></div>
+                        </div>
+
+                        <div class="wi-grid-2">
+                            <div class="wi-field">
+                                <label for="wiShopVideoEnabled">付费音视频模块</label>
+                                <select id="wiShopVideoEnabled" name="fields[shop_video_enabled]" class="wi-select">
+                                    <option value="0"<?php echo $fShopVideoEnabled !== '1' ? ' selected' : ''; ?>>关闭</option>
+                                    <option value="1"<?php echo $fShopVideoEnabled === '1' ? ' selected' : ''; ?>>启用付费视频列表</option>
+                                </select>
+                            </div>
+                            <div class="wi-field">
+                                <label for="wiShopVideoFree">视频免费试看</label>
+                                <select id="wiShopVideoFree" name="fields[shop_video_free]" class="wi-select">
+                                    <option value="0"<?php echo $fShopVideoFree !== '1' ? ' selected' : ''; ?>>需按文章权限解锁</option>
+                                    <option value="1"<?php echo $fShopVideoFree === '1' ? ' selected' : ''; ?>>跳过付费免费播放</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="wi-field">
+                            <div class="wi-field-head">
+                                <span class="wi-field-label">付费视频剧集列表</span>
+                                <button type="button" class="wi-link-btn" data-shop-rep-add="videolist">+ 添加视频</button>
+                            </div>
+                            <input type="hidden" name="fields[shop_video_list]" id="wiShopVideoListJson" value="<?php echo $h($fShopVideoList); ?>">
+                            <div id="wiShopVideoListBox" style="display:flex;flex-direction:column;gap:8px;"></div>
+                        </div>
+                    </div>
+                </details>
+                <script>
+                (function(){
+                    function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+                    function mountRep(key, inputId, listId, fields) {
+                        var input = document.getElementById(inputId);
+                        var list = document.getElementById(listId);
+                        var addBtn = document.querySelector('[data-shop-rep-add="' + key + '"]');
+                        if (!input || !list || !addBtn) return;
+                        var rows = [];
+                        try { var d = JSON.parse(input.value || '[]'); if (Array.isArray(d)) rows = d; } catch (e) { rows = []; }
+                        function sync(){ input.value = JSON.stringify(rows); }
+                        function render(){
+                            sync();
+                            list.innerHTML = rows.map(function(r, i){
+                                var ins = fields.map(function(f){
+                                    return '<input type="text" class="wi-input wi-input-sm" data-k="' + f.k + '" value="' + esc(r[f.k] || '') + '" placeholder="' + esc(f.p) + '" style="margin-bottom:4px;">';
+                                }).join('');
+                                return '<div style="padding:8px;border:1px solid var(--wi-border,#e2e8f0);border-radius:6px;" data-idx="' + i + '">'
+                                    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;font-size:12px;"><span>#' + (i+1) + '</span>'
+                                    + '<button type="button" class="wi-link-btn wi-danger-link" data-del="' + i + '">删除</button></div>'
+                                    + ins + '</div>';
+                            }).join('');
+                        }
+                        list.addEventListener('input', function(e){
+                            var box = e.target.closest('[data-idx]'); if (!box) return;
+                            var idx = parseInt(box.getAttribute('data-idx'), 10);
+                            var k = e.target.getAttribute('data-k');
+                            if (k && rows[idx]) { rows[idx][k] = e.target.value; sync(); }
+                        });
+                        list.addEventListener('click', function(e){
+                            var b = e.target.closest('[data-del]'); if (!b) return;
+                            rows.splice(parseInt(b.getAttribute('data-del'), 10), 1); render();
+                        });
+                        addBtn.addEventListener('click', function(){
+                            var item = {}; fields.forEach(function(f){ item[f.k] = ''; });
+                            rows.push(item); render();
+                        });
+                        render();
+                    }
+                    mountRep('downurls', 'wiShopDownurlsJson', 'wiShopDownurlsList', [
+                        {k:'name', p:'资源名称（如 百度网盘 / 本地直连）'},
+                        {k:'url', p:'下载地址 URL 或相对路径'},
+                        {k:'pwd', p:'提取码（选填）'}
+                    ]);
+                    mountRep('extrainfo', 'wiShopExtraInfoJson', 'wiShopExtraInfoList', [
+                        {k:'title', p:'属性名（如 文件大小）'},
+                        {k:'desc', p:'属性值（如 25.6 MB）'}
+                    ]);
+                    mountRep('videolist', 'wiShopVideoListJson', 'wiShopVideoListBox', [
+                        {k:'title', p:'剧集标题（如 第1集）'},
+                        {k:'src', p:'视频直链 URL'},
+                        {k:'img', p:'封面图 URL（选填）'}
+                    ]);
+                })();
+                </script>
+                <?php endif; ?>
 
                 <!-- 卡片 3：SEO 与 AI 测评速览 -->
                 <section class="wi-icard">

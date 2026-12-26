@@ -79,6 +79,7 @@
         { value: 'days', label: '运营天数 (自动)' },
         { value: 'posts', label: '文章总数 (自动)' },
         { value: 'users', label: '用户总数 (自动)' },
+        { value: 'vip_users', label: 'VIP 会员总数 (WiShop)' },
         { value: 'today_users', label: '今日注册用户 (自动)' },
         { value: 'recent_posts', label: '近 N 天更新 (自动)' },
         { value: 'categories', label: '分类总数 (自动)' },
@@ -131,7 +132,8 @@
     var HOME_BLOCK_ORDER = [
         'hero', 'recent_posts', 'category_showcase', 'slider',
         'categories', 'cms_posts', 'division', 'bg_banner',
-        'activity', 'title_posts', 'stats', 'coupons'
+        'activity', 'title_posts', 'stats', 'coupons',
+        'shop_cdk_cards', 'shop_vip_cards'
     ];
 
     var HOME_BLOCK_META = {
@@ -206,16 +208,33 @@
             short: '优惠码卡片',
             desc: '精选商家优惠码卡片与一键复制（兼容既有模块）',
             icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M13 5v2"/><path d="M13 17v2"/><path d="M13 11v2"/></svg>'
+        },
+        shop_cdk_cards: {
+            label: '13. 商城卡密发放',
+            short: 'WiShop 卡密展示',
+            desc: '展示站内充值卡/VIP卡密实时可用状态与一键复制（需启用 WiShop）',
+            icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/><path d="M7 15h4"/></svg>'
+        },
+        shop_vip_cards: {
+            label: '14. VIP 会员介绍',
+            short: 'WiShop VIP 套餐',
+            desc: '2~4 列展示商城 VIP 会员套餐与权益卡片（需启用 WiShop）',
+            icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m2 4 3 12h14l3-12-6 7-4-7-4 7-6-7z"/><path d="M5 20h14"/></svg>'
         }
     };
 
     var SIDEBAR_WIDGET_ORDER = [
-        'sidebar_toc', 'sidebar_author', 'sidebar_posts', 'sidebar_ranking',
+        'sidebar_post_pay', 'sidebar_toc', 'sidebar_author', 'sidebar_posts', 'sidebar_ranking',
         'sidebar_search', 'sidebar_recent_comments', 'sidebar_categories',
         'sidebar_tag_cloud', 'sidebar_custom_html'
     ];
 
     var SIDEBAR_WIDGET_META = {
+        sidebar_post_pay: {
+            label: '资源购买信息（WiShop）',
+            desc: '付费/免费资源购买与安全代理下载卡，支持移动端自动搬运至正文顶/底',
+            icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>'
+        },
         sidebar_toc: {
             label: '自动 H 目录导航',
             desc: '自动提取正文 H2/H3 标题并吸顶高亮阅读进度',
@@ -364,6 +383,10 @@
                         { type: 'views', label: '浏览量总数', value: '', suffix: '', enabled: true }
                     ]
                 };
+            case 'shop_cdk_cards':
+                return { title: '优惠卡密领取', desc: '限量站内充值卡与折扣券，先到先得', cdk_data: '' };
+            case 'shop_vip_cards':
+                return { title: 'VIP 会员特权', desc: '加入会员畅享全站精品资源下载与专属折扣' };
             default:
                 return {};
         }
@@ -371,6 +394,8 @@
 
     function defaultSidebarConfig(type) {
         switch (type) {
+            case 'sidebar_post_pay':
+                return { title: '资源下载', is_downurl_count: true, is_modified_date: true, is_sales_count: true, resize_position: 'bottom', footer_text: '' };
             case 'sidebar_toc':
                 return { title: '文章目录', max_depth: 3, sticky: true };
             case 'sidebar_author':
@@ -422,6 +447,11 @@
             case 'stats':
                 var enabledItems = (c.items || []).filter(function (it) { return it && it.enabled !== false; }).length;
                 return (c.title || '运营数据') + ' · ' + enabledItems + ' 项指标';
+            case 'shop_cdk_cards':
+                var cdkCnt = String(c.cdk_data || '').split(/\r?\n/).filter(function (s) { return s.trim(); }).length;
+                return (c.title || '商城卡密') + ' · ' + cdkCnt + ' 个卡密';
+            case 'shop_vip_cards':
+                return (c.title || 'VIP 会员特权') + ' · 商城联动';
             default:
                 return block.id;
         }
@@ -430,6 +460,8 @@
     function sidebarSummary(widget) {
         var c = widget.config || {};
         switch (widget.type) {
+            case 'sidebar_post_pay':
+                return (c.title || '资源下载') + ' · 移动端 ' + (c.resize_position === 'top' ? '顶部' : '底部');
             case 'sidebar_toc':
                 return (c.title || '文章目录') + ' · H2~H' + (c.max_depth || 3);
             case 'sidebar_author':
@@ -437,7 +469,7 @@
             case 'sidebar_posts':
                 return (c.title || '文章展示') + ' · ' + (c.category_slug || '自动当前分类') + ' · ' + (c.count || 6) + ' 篇';
             case 'sidebar_ranking':
-                var rMap = { views: '阅读榜', likes: '点赞榜', favs: '收藏榜', comments: '评论榜' };
+                var rMap = { views: '阅读榜', likes: '点赞榜', favs: '收藏榜', comments: '评论榜', down_num: '下载榜', pay_num: '销量榜' };
                 return (c.title || '排行榜') + ' · ' + (rMap[c.orderby] || '阅读榜') + ' · ' + (c.count || 6) + ' 条';
             case 'sidebar_search':
                 return (c.title || '站内搜索') + (c.show_cat_select ? ' · 含分类' : '');
@@ -1092,20 +1124,51 @@
                 + '<div class="wsb-stats-items">' + (itemsHtml || '<div class="wsb-gallery-empty">暂无指标项，请点击下方添加。</div>') + '</div>'
                 + '<div style="margin-top:10px"><button type="button" class="wi-btn wi-btn-s" data-add-stat="1">+ 添加统计指标</button></div>'
                 + '</div>';
+        } else if (block.type === 'shop_cdk_cards') {
+            body += '<div class="wsb-section">'
+                + '<h4 class="wsb-section-title">商城卡密发放设置（需启用 WiShop 插件）</h4>'
+                + '<div class="wsb-field-grid-2">'
+                + '<div class="wsb-field"><label>模块标题</label><input type="text" data-bind="title" value="' + escHtml(c.title || '优惠卡密领取') + '"></div>'
+                + '<div class="wsb-field"><label>副标题描述</label><input type="text" data-bind="desc" value="' + escHtml(c.desc || '') + '"></div>'
+                + '</div>'
+                + '<div class="wsb-field" style="margin-top:12px"><label>卡密列表（每行一个卡密，最多 24 个；前台自动校验实时状态）</label>'
+                + '<textarea rows="6" class="wsb-code-textarea" data-bind="cdk_data" placeholder="每行粘贴一个在 WiShop 卡券管理生成的卡密">' + escHtml(c.cdk_data || '') + '</textarea></div>'
+                + '</div>';
+        } else if (block.type === 'shop_vip_cards') {
+            body += '<div class="wsb-section">'
+                + '<h4 class="wsb-section-title">VIP 会员套餐介绍（自动读取 WiShop VIP 配置）</h4>'
+                + '<div class="wsb-field-grid-2">'
+                + '<div class="wsb-field"><label>模块标题</label><input type="text" data-bind="title" value="' + escHtml(c.title || 'VIP 会员特权') + '"></div>'
+                + '<div class="wsb-field"><label>副标题描述</label><input type="text" data-bind="desc" value="' + escHtml(c.desc || '') + '"></div>'
+                + '</div>'
+                + '<p class="wsb-help" style="margin-top:8px">具体会员档位价格与权益请在「商城管理 → 商城设置 → VIP 会员配置」中维护。</p>'
+                + '</div>';
         }
 
         return body;
     }
 
     /* =========================================================================
-     * 渲染 9 类文章侧边栏小工具表单主体
+     * 渲染 10 类文章侧边栏小工具表单主体
      * ========================================================================= */
     function renderSidebarWidgetFields(widget, ctx) {
         var c = widget.config || {};
         var categories = (ctx && ctx.categories) || [];
         var body = '';
 
-        if (widget.type === 'sidebar_toc') {
+        if (widget.type === 'sidebar_post_pay') {
+            body += '<div class="wsb-field"><label>卡片标题</label><input type="text" data-bind="title" value="' + escHtml(c.title || '资源下载') + '"></div>'
+                + '<div class="wsb-field-grid-3" style="margin-top:8px">'
+                + switchHtml('is_downurl_count', '显示资源数量', c.is_downurl_count !== false)
+                + switchHtml('is_modified_date', '显示更新日期', c.is_modified_date !== false)
+                + switchHtml('is_sales_count', '显示已售数量', c.is_sales_count !== false)
+                + '</div>'
+                + '<div class="wsb-field" style="margin-top:8px"><label>移动端 (&lt;992px) 自动展示位置</label><select data-bind="resize_position">'
+                + '<option value="bottom"' + (c.resize_position !== 'top' ? ' selected' : '') + '>正文底部</option>'
+                + '<option value="top"' + (c.resize_position === 'top' ? ' selected' : '') + '>正文顶部</option>'
+                + '</select></div>'
+                + '<div class="wsb-field" style="margin-top:8px"><label>底部声明文案（可选）</label><input type="text" data-bind="footer_text" value="' + escHtml(c.footer_text || '') + '" placeholder="例如：下载遇到问题请提交工单"></div>';
+        } else if (widget.type === 'sidebar_toc') {
             body += '<div class="wsb-field"><label>小工具标题</label><input type="text" data-bind="title" value="' + escHtml(c.title || '文章目录') + '"></div>'
                 + '<div class="wsb-field"><label>最大标题层级</label><select data-bind="max_depth" data-type="int">'
                 + '<option value="2"' + (Number(c.max_depth) === 2 ? ' selected' : '') + '>仅提取 H2</option>'
@@ -1139,7 +1202,9 @@
                     { value: 'views', label: '阅读量排行' },
                     { value: 'likes', label: '点赞量排行' },
                     { value: 'favs', label: '收藏量排行' },
-                    { value: 'comments', label: '评论数排行' }
+                    { value: 'comments', label: '评论数排行' },
+                    { value: 'down_num', label: '下载量排行 (WiShop)' },
+                    { value: 'pay_num', label: '销量排行 (WiShop)' }
                 ], c.orderby || 'views')
                 + '</select></div>'
                 + '<div class="wsb-field"><label>显示条数 (1~12)</label><input type="number" data-bind="count" data-type="int" min="1" max="12" value="' + escHtml(c.count || 6) + '"></div>'

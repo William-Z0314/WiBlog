@@ -38,7 +38,9 @@ try {
 $validTabs = [
     'basic', 'security', 'seo',
     'layout_color', 'layout_list', 'layout_category', 'layout_post', 'layout_footer',
-    'filter', 'search', 'auth', 'ads', 'mail', 'optimize', 'backup',
+    'filter', 'search', 'auth', 'ads', 'mail', 'optimize',
+    'van_enhance', 'van_protect', 'van_beautify', 'van_pages',
+    'backup',
 ];
 $activeTab = strtolower(trim((string) $request->get('tab', 'basic')));
 if (!in_array($activeTab, $validTabs, true)) {
@@ -155,6 +157,12 @@ include __DIR__ . '/_top.php';
                 <a class="wts-nav-item<?php echo $activeTab === 'ads' ? ' is-active' : ''; ?>" href="<?php echo wiadmin_h($baseUrl . '&tab=ads'); ?>">广告设置</a>
                 <a class="wts-nav-item<?php echo $activeTab === 'mail' ? ' is-active' : ''; ?>" href="<?php echo wiadmin_h($baseUrl . '&tab=mail'); ?>">邮件设置</a>
                 <a class="wts-nav-item<?php echo $activeTab === 'optimize' ? ' is-active' : ''; ?>" href="<?php echo wiadmin_h($baseUrl . '&tab=optimize'); ?>">网站优化</a>
+                <div class="wts-nav-divider">Van 扩展套件</div>
+                <a class="wts-nav-item<?php echo $activeTab === 'van_enhance' ? ' is-active' : ''; ?>" href="<?php echo wiadmin_h($baseUrl . '&tab=van_enhance'); ?>">Van 扩展增强</a>
+                <a class="wts-nav-item<?php echo $activeTab === 'van_protect' ? ' is-active' : ''; ?>" href="<?php echo wiadmin_h($baseUrl . '&tab=van_protect'); ?>">网站防复制</a>
+                <a class="wts-nav-item<?php echo $activeTab === 'van_beautify' ? ' is-active' : ''; ?>" href="<?php echo wiadmin_h($baseUrl . '&tab=van_beautify'); ?>">特效美化</a>
+                <a class="wts-nav-item<?php echo $activeTab === 'van_pages' ? ' is-active' : ''; ?>" href="<?php echo wiadmin_h($baseUrl . '&tab=van_pages'); ?>">扩展页面设置</a>
+                <div class="wts-nav-divider">维护</div>
                 <a class="wts-nav-item<?php echo $activeTab === 'backup' ? ' is-active' : ''; ?>" href="<?php echo wiadmin_h($baseUrl . '&tab=backup'); ?>">备份设置</a>
             </nav>
             <div class="wts-sidebar-note">
@@ -543,7 +551,7 @@ include __DIR__ . '/_top.php';
                         <div class="wts-field">
                             <div class="wts-label">文章页展示风格</div>
                             <div class="wts-ctrl wts-radios">
-                                <?php foreach (['standard' => '标准侧栏', 'hero' => '全宽沉浸 Hero 头图', 'centered' => '居中无侧栏沉浸', 'resource_top' => '顶部资源概览栏'] as $k => $v): ?>
+                                <?php foreach (['standard' => '标准侧栏', 'hero' => '全宽沉浸 Hero 头图', 'centered' => '居中无侧栏沉浸', 'resource_top' => '顶部资源概览栏', 'shop' => '商城双栏下载页（需 WiShop）'] as $k => $v): ?>
                                     <label><input type="radio" name="post_style" value="<?php echo $k; ?>"<?php echo $display['post_style'] === $k ? ' checked' : ''; ?>> <?php echo $v; ?></label>
                                 <?php endforeach; ?>
                             </div>
@@ -915,6 +923,444 @@ include __DIR__ . '/_top.php';
                             <div class="wts-label">统一 WiBlog 品牌标识</div>
                             <div class="wts-ctrl"><?php echo $tsSwitch('opt_strip_typecho_brand', !empty($opts['opt_strip_typecho_brand']), '统一前台与后台可见标识为 WiBlog'); ?></div>
                         </div>
+
+                    <?php elseif ($activeTab === 'van_enhance'): ?>
+                        <?php $ve = is_array($opts['van_enhance'] ?? null) ? $opts['van_enhance'] : []; ?>
+                        <div class="wts-panel-head">
+                            <h4>Van 扩展增强</h4>
+                            <p>复刻 Van 子主题全部站长实用增强开关；全部默认关闭，关闭状态下前台 0 字节额外加载。</p>
+                        </div>
+
+                        <div class="wts-field">
+                            <div class="wts-label">LOGO 扫光动效</div>
+                            <div class="wts-ctrl"><?php echo $tsSwitch('ve_logo_shine', !empty($ve['logo_shine']), '启用顶栏站点 LOGO 斜向光带扫光效果'); ?></div>
+                        </div>
+                        <div class="wts-field">
+                            <div class="wts-label">导航栏 VIP 胶囊按钮</div>
+                            <div class="wts-ctrl"><?php echo $tsSwitch('ve_header_vip_btn', !empty($ve['header_vip_btn']), '在顶栏右侧展示快捷 VIP 入口胶囊按钮', 'data-wts-ctrl="ve_header_vip_btn"'); ?></div>
+                        </div>
+                        <div class="wts-field" data-wts-dep="ve_header_vip_btn=1">
+                            <div class="wts-label">VIP 按钮跳转地址</div>
+                            <div class="wts-ctrl"><input type="text" name="ve_header_vip_url" class="text" value="<?php echo wiadmin_h($ve['header_vip_url'] ?? '/vip-prices'); ?>" placeholder="/vip-prices"></div>
+                        </div>
+
+                        <div class="wts-field">
+                            <div class="wts-label">全新插画弹窗公告</div>
+                            <div class="wts-ctrl"><?php echo $tsSwitch('ve_illust_popup', !empty($ve['illust_popup']), '启用顶部破框插画风格全站公告弹窗（24 小时频控）', 'data-wts-ctrl="ve_illust_popup"'); ?></div>
+                        </div>
+                        <div class="wts-field" data-wts-dep="ve_illust_popup=1">
+                            <div class="wts-label">弹窗顶部插画图片</div>
+                            <div class="wts-ctrl"><?php echo $tsUpload('ve_illust_popup_img', (string) ($ve['illust_popup_img'] ?? '')); ?></div>
+                        </div>
+                        <div class="wts-field" data-wts-dep="ve_illust_popup=1">
+                            <div class="wts-label">弹窗标题</div>
+                            <div class="wts-ctrl"><input type="text" name="ve_illust_popup_title" class="text" value="<?php echo wiadmin_h($ve['illust_popup_title'] ?? ''); ?>" placeholder="欢迎访问本站"></div>
+                        </div>
+                        <div class="wts-field" data-wts-dep="ve_illust_popup=1">
+                            <div class="wts-label">弹窗正文（支持基础 HTML）</div>
+                            <div class="wts-ctrl"><textarea name="ve_illust_popup_html" class="text" rows="4" placeholder="<p>欢迎访问，按 Ctrl+D 收藏本站！</p>"><?php echo wiadmin_h($ve['illust_popup_html'] ?? ''); ?></textarea></div>
+                        </div>
+
+                        <div class="wts-field">
+                            <div class="wts-label">复制弹窗版权提示</div>
+                            <div class="wts-ctrl"><?php echo $tsSwitch('ve_copy_notice', !empty($ve['copy_notice']), '用户复制文章内容后弹出零依赖原生版权轻提示', 'data-wts-ctrl="ve_copy_notice"'); ?></div>
+                        </div>
+                        <div class="wts-field" data-wts-dep="ve_copy_notice=1">
+                            <div class="wts-label">版权提示文案与触发字数</div>
+                            <div class="wts-ctrl wts-grid-2">
+                                <div><label class="wts-sublabel">提示文案</label><input type="text" name="ve_copy_notice_text" class="text" value="<?php echo wiadmin_h($ve['copy_notice_text'] ?? ''); ?>"></div>
+                                <div><label class="wts-sublabel">最小触发字符数</label><input type="number" name="ve_copy_notice_min_len" class="text" min="1" max="500" value="<?php echo (int) ($ve['copy_notice_min_len'] ?? 20); ?>"></div>
+                            </div>
+                        </div>
+
+                        <div class="wts-field">
+                            <div class="wts-label">TAG 页标题 SEO 后缀</div>
+                            <div class="wts-ctrl"><?php echo $tsSwitch('ve_tag_title_suffix_on', !empty($ve['tag_title_suffix_on']), '在标签归档页 <title> 标签名后拼接自定义后缀', 'data-wts-ctrl="ve_tag_title_suffix_on"'); ?></div>
+                        </div>
+                        <div class="wts-field" data-wts-dep="ve_tag_title_suffix_on=1">
+                            <div class="wts-label">标签后缀变量</div>
+                            <div class="wts-ctrl"><input type="text" name="ve_tag_title_suffix" class="text" value="<?php echo wiadmin_h($ve['tag_title_suffix'] ?? ''); ?>" placeholder="例如：_WiBlog"></div>
+                        </div>
+
+                        <div class="wts-field">
+                            <div class="wts-label">标签页失焦动态标题</div>
+                            <div class="wts-ctrl"><?php echo $tsSwitch('ve_leave_title_on', !empty($ve['leave_title_on']), '访客切换至其他浏览器标签页时动态变更标题提示', 'data-wts-ctrl="ve_leave_title_on"'); ?></div>
+                        </div>
+                        <div class="wts-field" data-wts-dep="ve_leave_title_on=1">
+                            <div class="wts-label">失焦提示标题内容</div>
+                            <div class="wts-ctrl"><input type="text" name="ve_leave_title_text" class="text" value="<?php echo wiadmin_h($ve['leave_title_text'] ?? ''); ?>" placeholder="还在等你呢，快回来看看"></div>
+                        </div>
+
+                        <div class="wts-field">
+                            <div class="wts-label">随机增加文章阅读量</div>
+                            <div class="wts-ctrl"><?php echo $tsSwitch('ve_random_views_on', !empty($ve['random_views_on']), '单次阅读在 1~上限 间随机累加阅读量（替代固定 +1）', 'data-wts-ctrl="ve_random_views_on"'); ?></div>
+                        </div>
+                        <div class="wts-field" data-wts-dep="ve_random_views_on=1">
+                            <div class="wts-label">单次随机增量上限</div>
+                            <div class="wts-ctrl"><input type="number" name="ve_random_views_max" class="text" style="max-width:160px;" min="1" max="500" value="<?php echo (int) ($ve['random_views_max'] ?? 20); ?>"></div>
+                        </div>
+
+                        <div class="wts-field">
+                            <div class="wts-label">发文与删文自动化</div>
+                            <div class="wts-ctrl" style="display:flex;flex-direction:column;gap:10px;">
+                                <?php echo $tsSwitch('ve_auto_tag_on_publish', !empty($ve['auto_tag_on_publish']), '自动添加标签：发布文章时扫描正文并自动关联已有标签（每次最多 6 个）'); ?>
+                                <?php echo $tsSwitch('ve_delete_post_media', !empty($ve['delete_post_media']), '删除文章同步清理附件：删除文章时一并删除挂载的图片附件文件'); ?>
+                            </div>
+                        </div>
+
+                        <div class="wts-field">
+                            <div class="wts-label">右下角实时动态 / 交易弹幕</div>
+                            <div class="wts-ctrl"><?php echo $tsSwitch('ve_barrage_on', !empty($ve['barrage_on']), '在桌面端右下角轮播展示近期交易或评论动态（含 3 分钟共享缓存）', 'data-wts-ctrl="ve_barrage_on"'); ?></div>
+                        </div>
+                        <div class="wts-field" data-wts-dep="ve_barrage_on=1">
+                            <div class="wts-label">弹幕行数与背景色</div>
+                            <div class="wts-ctrl wts-grid-2">
+                                <div><label class="wts-sublabel">同时显示行数（1-8）</label><input type="number" name="ve_barrage_max_rows" class="text" min="1" max="8" value="<?php echo (int) ($ve['barrage_max_rows'] ?? 3); ?>"></div>
+                                <div><label class="wts-sublabel">胶囊背景色（支持 rgba / hex）</label><input type="text" name="ve_barrage_bg_color" class="text" value="<?php echo wiadmin_h($ve['barrage_bg_color'] ?? 'rgba(15,23,42,0.72)'); ?>"></div>
+                            </div>
+                        </div>
+
+                        <div class="wts-field">
+                            <div class="wts-label">正文外链安全跳转（/go-link）</div>
+                            <div class="wts-ctrl"><?php echo $tsSwitch('ve_go_link_on', !empty($ve['go_link_on']), '非白名单外链自动重写为 HMAC 签名安全中转页，防止恶意跳转与 XSS', 'data-wts-ctrl="ve_go_link_on"'); ?></div>
+                        </div>
+                        <div class="wts-field" data-wts-dep="ve_go_link_on=1">
+                            <div class="wts-label">外链直通白名单域名</div>
+                            <div class="wts-ctrl">
+                                <textarea name="ve_go_link_whitelist" class="text wts-code" rows="4" placeholder="每行一个域名，无需 http:// 前缀，例如：&#10;example.com&#10;github.com"><?php echo wiadmin_h($ve['go_link_whitelist'] ?? ''); ?></textarea>
+                                <p class="wts-desc">顶级域名自动放行其所有子域名；本站域名始终自动放行。</p>
+                            </div>
+                        </div>
+
+                        <div class="wts-field">
+                            <div class="wts-label">底部悬浮胶囊宣传条</div>
+                            <div class="wts-ctrl"><?php echo $tsSwitch('ve_footer_promo_on', !empty($ve['footer_promo_on']), '在桌面端视口底部居中显示悬浮宣传横条（支持单次关闭）', 'data-wts-ctrl="ve_footer_promo_on"'); ?></div>
+                        </div>
+                        <div class="wts-field" data-wts-dep="ve_footer_promo_on=1">
+                            <div class="wts-label">底部宣传条详细配置</div>
+                            <div class="wts-ctrl">
+                                <div style="margin-bottom:10px;"><?php echo $tsSwitch('ve_footer_promo_single', !empty($ve['footer_promo_single']), '同时在文章详情页显示（关闭则仅在首页/归档页显示）'); ?></div>
+                                <div class="wts-grid-2" style="margin-bottom:10px;">
+                                    <div><label class="wts-sublabel">左侧徽章标签</label><input type="text" name="ve_footer_promo_tag" class="text" value="<?php echo wiadmin_h($ve['footer_promo_tag'] ?? 'NEW'); ?>" placeholder="NEW"></div>
+                                    <div><label class="wts-sublabel">右侧按钮文案</label><input type="text" name="ve_footer_promo_btn" class="text" value="<?php echo wiadmin_h($ve['footer_promo_btn'] ?? '查看详情'); ?>" placeholder="查看详情"></div>
+                                </div>
+                                <div class="wts-grid-2">
+                                    <div><label class="wts-sublabel">宣传标题文案</label><input type="text" name="ve_footer_promo_title" class="text" value="<?php echo wiadmin_h($ve['footer_promo_title'] ?? ''); ?>" placeholder="新版本上线，限时活动开启~"></div>
+                                    <div><label class="wts-sublabel">跳转链接</label><input type="text" name="ve_footer_promo_url" class="text" value="<?php echo wiadmin_h($ve['footer_promo_url'] ?? ''); ?>" placeholder="/vip-prices 或 https://..."></div>
+                                </div>
+                            </div>
+                        </div>
+
+                    <?php elseif ($activeTab === 'van_protect'): ?>
+                        <?php $vp = is_array($opts['van_protect'] ?? null) ? $opts['van_protect'] : []; ?>
+                        <div class="wts-panel-head">
+                            <h4>网站防复制保护（12 项细粒度规则）</h4>
+                            <p>采用单一精确键盘/指针拦截器，杜绝误伤正常输入与分屏缩放；全部规则默认关闭。</p>
+                        </div>
+                        <?php
+                        $protectItems = [
+                            'disable_right_click' => ['禁止鼠标右键单击', '拦截页面 contextmenu 菜单'],
+                            'disable_select_text' => ['禁止鼠标选择文本', '对正文区域启用 user-select:none 与 selectstart 拦截'],
+                            'disable_drag_image'  => ['禁止鼠标拖动图片', '拦截图片 dragstart 防止直接拖拽另存'],
+                            'disable_devtools'    => ['禁止开发者工具快捷键', '拦截 F12 与 Ctrl/Cmd+Shift+I/J/C（绝不强制跳空白页）'],
+                            'disable_print'       => ['禁止打印当前页面', '注入 @media print 隐藏规则并拦截 Ctrl/Cmd+P'],
+                            'disable_view_source' => ['禁止查看源代码', '精准拦截 Ctrl/Cmd+U 组合键'],
+                            'disable_save_page'   => ['禁止保存当前页面', '精准拦截 Ctrl/Cmd+S 组合键'],
+                            'disable_select_all'  => ['禁止全选页面内容', '精准拦截非输入框内的 Ctrl/Cmd+A'],
+                            'disable_copy'        => ['禁止复制快捷键', '精准拦截非输入框内的 Ctrl/Cmd+C'],
+                            'disable_cut'         => ['禁止剪切快捷键', '精准拦截非输入框内的 Ctrl/Cmd+X'],
+                            'exempt_admin'        => ['豁免管理员', '管理员登录态自动跳过上述全部防复制限制（建议保持开启）'],
+                            'exempt_logged_in'    => ['豁免所有已登录会员', '任意已登录用户自动跳过上述全部防复制限制'],
+                        ];
+                        foreach ($protectItems as $pk => $pm):
+                        ?>
+                            <div class="wts-field">
+                                <div class="wts-label"><?php echo wiadmin_h($pm[0]); ?></div>
+                                <div class="wts-ctrl"><?php echo $tsSwitch('vp_' . $pk, !empty($vp[$pk]), $pm[1]); ?></div>
+                            </div>
+                        <?php endforeach; ?>
+
+                    <?php elseif ($activeTab === 'van_beautify'): ?>
+                        <?php $vb = is_array($opts['van_beautify'] ?? null) ? $opts['van_beautify'] : []; ?>
+                        <div class="wts-panel-head">
+                            <h4>特效美化（零外部 CDN · 纯原生 Canvas/CSS）</h4>
+                            <p>全部视觉特效均尊重系统 prefers-reduced-motion 减弱动态偏好，全关时前台零脚本开销。</p>
+                        </div>
+                        <div class="wts-field">
+                            <div class="wts-label">自定义鼠标指针</div>
+                            <div class="wts-ctrl"><?php echo $tsSwitch('vb_custom_cursor', !empty($vb['custom_cursor']), '启用桌面端自定义默认光标与链接悬停光标', 'data-wts-ctrl="vb_custom_cursor"'); ?></div>
+                        </div>
+                        <div class="wts-field" data-wts-dep="vb_custom_cursor=1">
+                            <div class="wts-label">普通指针图片（.cur / .png）</div>
+                            <div class="wts-ctrl"><?php echo $tsUpload('vb_cursor_default_url', (string) ($vb['cursor_default_url'] ?? '')); ?></div>
+                        </div>
+                        <div class="wts-field" data-wts-dep="vb_custom_cursor=1">
+                            <div class="wts-label">链接悬停指针图片（.cur / .png）</div>
+                            <div class="wts-ctrl"><?php echo $tsUpload('vb_cursor_hover_url', (string) ($vb['cursor_hover_url'] ?? '')); ?></div>
+                        </div>
+                        <div class="wts-field">
+                            <div class="wts-label">鼠标双环跟随特效</div>
+                            <div class="wts-ctrl"><?php echo $tsSwitch('vb_mouse_follow', !empty($vb['mouse_follow']), '仅在桌面精细指针设备显示平滑双圆环跟随光点'); ?></div>
+                        </div>
+                        <div class="wts-field">
+                            <div class="wts-label">鼠标点击粒子烟花</div>
+                            <div class="wts-ctrl"><?php echo $tsSwitch('vb_click_boom', !empty($vb['click_boom']), '点击页面触发原生 Canvas 彩色粒子烟花'); ?></div>
+                        </div>
+                        <div class="wts-field">
+                            <div class="wts-label">鼠标点击飘落红心</div>
+                            <div class="wts-ctrl"><?php echo $tsSwitch('vb_click_love', !empty($vb['click_love']), '点击页面生成随机色彩上浮淡出爱心（同屏粒子数限流）'); ?></div>
+                        </div>
+                        <div class="wts-field">
+                            <div class="wts-label">全站樱花飘落动画</div>
+                            <div class="wts-ctrl"><?php echo $tsSwitch('vb_cherry_fall', !empty($vb['cherry_fall']), '原生 Canvas 自绘 3D 旋转花瓣飘落，零第三方图床外链'); ?></div>
+                        </div>
+                        <div class="wts-field">
+                            <div class="wts-label">彩色滚动条美化</div>
+                            <div class="wts-ctrl"><?php echo $tsSwitch('vb_custom_scrollbar', !empty($vb['custom_scrollbar']), 'PC 端斜纹渐变滚动条，同步兼容 Firefox scrollbar-color'); ?></div>
+                        </div>
+                        <div class="wts-field">
+                            <div class="wts-label">文字输入礼花特效</div>
+                            <div class="wts-ctrl"><?php echo $tsSwitch('vb_text_input_boom', !empty($vb['text_input_boom']), '文章页/独立页评论框打字时触发微粒礼花与轻震动'); ?></div>
+                        </div>
+
+                    <?php elseif ($activeTab === 'van_pages'): ?>
+                        <?php
+                        $vpg = is_array($opts['van_pages'] ?? null) ? $opts['van_pages'] : [];
+                        $v2h = is_array($vpg['vip2_hero'] ?? null) ? $vpg['vip2_hero'] : [];
+                        $repJson = static function ($arr): string {
+                            return wiadmin_h(json_encode(is_array($arr) ? array_values($arr) : [], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+                        };
+                        ?>
+                        <div class="wts-panel-head">
+                            <h4>扩展独立页面设置（5 套自定义页面模板）</h4>
+                            <p>新建独立页面时在右侧「自定义模板」中选择对应模板（网站公告 / QQ 群联盟 / 联系客服 / ①号 VIP / ②号 VIP）即可生效。</p>
+                        </div>
+
+                        <details class="wts-section-box" open>
+                            <summary>1. 网站公告时间轴页（page-notice.php）</summary>
+                            <div class="wts-field">
+                                <div class="wts-label">显示顶部封面横幅</div>
+                                <div class="wts-ctrl"><?php echo $tsSwitch('vpg_notice_head_on', !empty($vpg['notice_head_on']), '开启则展示顶部封面与副标题', 'data-wts-ctrl="vpg_notice_head_on"'); ?></div>
+                            </div>
+                            <div class="wts-field" data-wts-dep="vpg_notice_head_on=1">
+                                <div class="wts-label">头部背景图</div>
+                                <div class="wts-ctrl"><?php echo $tsUpload('vpg_notice_head_bg', (string) ($vpg['notice_head_bg'] ?? '')); ?></div>
+                            </div>
+                            <div class="wts-field" data-wts-dep="vpg_notice_head_on=1">
+                                <div class="wts-label">头部副标题</div>
+                                <div class="wts-ctrl"><input type="text" name="vpg_notice_head_subtitle" class="text" value="<?php echo wiadmin_h($vpg['notice_head_subtitle'] ?? ''); ?>"></div>
+                            </div>
+                            <div class="wts-field">
+                                <div class="wts-label">公告时间轴条目</div>
+                                <div class="wts-ctrl" data-wts-rep="notice_items" data-wts-rep-max="50" data-wts-rep-schema='[{"k":"title","label":"公告标题","type":"text"},{"k":"date","label":"发布日期","type":"date"},{"k":"content","label":"公告正文（支持 HTML）","type":"textarea"}]'>
+                                    <input type="hidden" name="vpg_notice_items_json" value="<?php echo $repJson($vpg['notice_items'] ?? []); ?>">
+                                    <div class="wts-repeater"></div>
+                                    <button type="button" class="wi-btn wi-btn-s" data-rep-add>+ 添加公告</button>
+                                </div>
+                            </div>
+                        </details>
+
+                        <details class="wts-section-box">
+                            <summary>2. QQ 群联盟页（page-qqgroup.php）</summary>
+                            <div class="wts-field">
+                                <div class="wts-label">显示顶部封面横幅</div>
+                                <div class="wts-ctrl"><?php echo $tsSwitch('vpg_qq_head_on', !empty($vpg['qq_head_on']), '开启则展示顶部封面与副标题', 'data-wts-ctrl="vpg_qq_head_on"'); ?></div>
+                            </div>
+                            <div class="wts-field" data-wts-dep="vpg_qq_head_on=1">
+                                <div class="wts-label">头部背景图</div>
+                                <div class="wts-ctrl"><?php echo $tsUpload('vpg_qq_head_bg', (string) ($vpg['qq_head_bg'] ?? '')); ?></div>
+                            </div>
+                            <div class="wts-field" data-wts-dep="vpg_qq_head_on=1">
+                                <div class="wts-label">头部副标题</div>
+                                <div class="wts-ctrl"><input type="text" name="vpg_qq_head_subtitle" class="text" value="<?php echo wiadmin_h($vpg['qq_head_subtitle'] ?? ''); ?>"></div>
+                            </div>
+                            <div class="wts-field">
+                                <div class="wts-label">QQ 群卡片列表</div>
+                                <div class="wts-ctrl" data-wts-rep="qq_groups" data-wts-rep-max="30" data-wts-rep-schema='[{"k":"title","label":"群标题","type":"text"},{"k":"num","label":"群号码","type":"text"},{"k":"people","label":"群人数","type":"text"},{"k":"href","label":"一键加群链接","type":"text"},{"k":"img","label":"群封面图片 URL","type":"text"}]'>
+                                    <input type="hidden" name="vpg_qq_groups_json" value="<?php echo $repJson($vpg['qq_groups'] ?? []); ?>">
+                                    <div class="wts-repeater"></div>
+                                    <button type="button" class="wi-btn wi-btn-s" data-rep-add>+ 添加 QQ 群</button>
+                                </div>
+                            </div>
+                            <div class="wts-field">
+                                <div class="wts-label">底部申请条件说明</div>
+                                <div class="wts-ctrl" data-wts-rep="qq_footer_notes" data-wts-rep-max="10" data-wts-rep-schema='[{"k":"title","label":"说明标题","type":"text"},{"k":"text","label":"说明正文（支持 HTML）","type":"textarea"}]'>
+                                    <input type="hidden" name="vpg_qq_footer_notes_json" value="<?php echo $repJson($vpg['qq_footer_notes'] ?? []); ?>">
+                                    <div class="wts-repeater"></div>
+                                    <button type="button" class="wi-btn wi-btn-s" data-rep-add>+ 添加底部说明</button>
+                                </div>
+                            </div>
+                        </details>
+
+                        <details class="wts-section-box">
+                            <summary>3. 联系客服页（page-service.php）</summary>
+                            <div class="wts-field">
+                                <div class="wts-label">顶部封面背景图</div>
+                                <div class="wts-ctrl"><?php echo $tsUpload('vpg_service_bg', (string) ($vpg['service_bg'] ?? '')); ?></div>
+                            </div>
+                            <div class="wts-field">
+                                <div class="wts-label">顶部标语与简介</div>
+                                <div class="wts-ctrl wts-grid-2">
+                                    <div><label class="wts-sublabel">主标语</label><input type="text" name="vpg_service_title" class="text" value="<?php echo wiadmin_h($vpg['service_title'] ?? ''); ?>" placeholder="心之所向 素履以往"></div>
+                                    <div><label class="wts-sublabel">副简介</label><input type="text" name="vpg_service_subtitle" class="text" value="<?php echo wiadmin_h($vpg['service_subtitle'] ?? ''); ?>"></div>
+                                </div>
+                            </div>
+                            <div class="wts-field">
+                                <div class="wts-label">销售客服区标题</div>
+                                <div class="wts-ctrl"><input type="text" name="vpg_service_sales_title" class="text" value="<?php echo wiadmin_h($vpg['service_sales_title'] ?? '销售与售后咨询'); ?>"></div>
+                            </div>
+                            <div class="wts-field">
+                                <div class="wts-label">销售客服列表</div>
+                                <div class="wts-ctrl" data-wts-rep="service_sales_list" data-wts-rep-max="20" data-wts-rep-schema='[{"k":"name","label":"昵称","type":"text"},{"k":"qq","label":"QQ 号","type":"text"},{"k":"wx","label":"微信号","type":"text"},{"k":"business","label":"负责业务","type":"text"}]'>
+                                    <input type="hidden" name="vpg_service_sales_list_json" value="<?php echo $repJson($vpg['service_sales_list'] ?? []); ?>">
+                                    <div class="wts-repeater"></div>
+                                    <button type="button" class="wi-btn wi-btn-s" data-rep-add>+ 添加销售客服</button>
+                                </div>
+                            </div>
+                            <div class="wts-field">
+                                <div class="wts-label">商务合作区标题</div>
+                                <div class="wts-ctrl"><input type="text" name="vpg_service_biz_title" class="text" value="<?php echo wiadmin_h($vpg['service_biz_title'] ?? '商务与合作咨询'); ?>"></div>
+                            </div>
+                            <div class="wts-field">
+                                <div class="wts-label">商务合作列表</div>
+                                <div class="wts-ctrl" data-wts-rep="service_biz_list" data-wts-rep-max="20" data-wts-rep-schema='[{"k":"name","label":"昵称","type":"text"},{"k":"qq","label":"QQ 号","type":"text"},{"k":"wx","label":"微信号","type":"text"},{"k":"business","label":"负责业务","type":"text"}]'>
+                                    <input type="hidden" name="vpg_service_biz_list_json" value="<?php echo $repJson($vpg['service_biz_list'] ?? []); ?>">
+                                    <div class="wts-repeater"></div>
+                                    <button type="button" class="wi-btn wi-btn-s" data-rep-add>+ 添加商务客服</button>
+                                </div>
+                            </div>
+                        </details>
+
+                        <details class="wts-section-box">
+                            <summary>4. ①号会员介绍页（page-vip-one.php）</summary>
+                            <div class="wts-field">
+                                <div class="wts-label">顶部背景图</div>
+                                <div class="wts-ctrl"><?php echo $tsUpload('vpg_vip1_bg', (string) ($vpg['vip1_bg'] ?? '')); ?></div>
+                            </div>
+                            <div class="wts-field">
+                                <div class="wts-label">顶部卖点条</div>
+                                <div class="wts-ctrl" data-wts-rep="vip1_highlights" data-wts-rep-max="8" data-wts-rep-schema='[{"k":"icon","label":"图标标识","type":"text"},{"k":"title","label":"卖点文案","type":"text"}]'>
+                                    <input type="hidden" name="vpg_vip1_highlights_json" value="<?php echo $repJson($vpg['vip1_highlights'] ?? []); ?>">
+                                    <div class="wts-repeater"></div>
+                                    <button type="button" class="wi-btn wi-btn-s" data-rep-add>+ 添加顶部卖点</button>
+                                </div>
+                            </div>
+                            <div class="wts-field">
+                                <div class="wts-label">套餐卡片（最多 2 档）</div>
+                                <div class="wts-ctrl" data-wts-rep="vip1_plans" data-wts-rep-max="2" data-wts-rep-schema='[{"k":"title","label":"套餐标题","type":"text"},{"k":"price","label":"价格文案（支持 strong/em）","type":"text"},{"k":"desc","label":"套餐简介","type":"text"},{"k":"button_title","label":"按钮文字","type":"text"},{"k":"button_link","label":"按钮链接","type":"text"},{"k":"privilege_title","label":"权益标题","type":"text"},{"k":"privilege_desc","label":"权益清单 HTML（<li>...</li>）","type":"textarea"}]'>
+                                    <input type="hidden" name="vpg_vip1_plans_json" value="<?php echo $repJson($vpg['vip1_plans'] ?? []); ?>">
+                                    <div class="wts-repeater"></div>
+                                    <button type="button" class="wi-btn wi-btn-s" data-rep-add>+ 添加套餐</button>
+                                </div>
+                            </div>
+                            <div class="wts-field">
+                                <div class="wts-label">特权区标题与简介</div>
+                                <div class="wts-ctrl wts-grid-2">
+                                    <div><label class="wts-sublabel">主标题</label><input type="text" name="vpg_vip1_perks_title" class="text" value="<?php echo wiadmin_h($vpg['vip1_perks_title'] ?? '会员尊享特权'); ?>"></div>
+                                    <div><label class="wts-sublabel">简介</label><input type="text" name="vpg_vip1_perks_desc" class="text" value="<?php echo wiadmin_h($vpg['vip1_perks_desc'] ?? ''); ?>"></div>
+                                </div>
+                            </div>
+                            <div class="wts-field">
+                                <div class="wts-label">特权卡片列表</div>
+                                <div class="wts-ctrl" data-wts-rep="vip1_perks" data-wts-rep-max="12" data-wts-rep-schema='[{"k":"title","label":"特权标题","type":"text"},{"k":"desc","label":"特权说明","type":"text"},{"k":"img","label":"图标 URL（建议 52x52）","type":"text"}]'>
+                                    <input type="hidden" name="vpg_vip1_perks_json" value="<?php echo $repJson($vpg['vip1_perks'] ?? []); ?>">
+                                    <div class="wts-repeater"></div>
+                                    <button type="button" class="wi-btn wi-btn-s" data-rep-add>+ 添加特权项</button>
+                                </div>
+                            </div>
+                            <div class="wts-field">
+                                <div class="wts-label">FAQ 标题与问答列表</div>
+                                <div class="wts-ctrl">
+                                    <div class="wts-grid-2" style="margin-bottom:10px;">
+                                        <div><label class="wts-sublabel">FAQ 主标题</label><input type="text" name="vpg_vip1_faq_title" class="text" value="<?php echo wiadmin_h($vpg['vip1_faq_title'] ?? '常见问题'); ?>"></div>
+                                        <div><label class="wts-sublabel">FAQ 副标题</label><input type="text" name="vpg_vip1_faq_desc" class="text" value="<?php echo wiadmin_h($vpg['vip1_faq_desc'] ?? ''); ?>"></div>
+                                    </div>
+                                    <div data-wts-rep="vip1_faqs" data-wts-rep-max="20" data-wts-rep-schema='[{"k":"title","label":"问题","type":"text"},{"k":"desc","label":"回答","type":"textarea"}]'>
+                                        <input type="hidden" name="vpg_vip1_faqs_json" value="<?php echo $repJson($vpg['vip1_faqs'] ?? []); ?>">
+                                        <div class="wts-repeater"></div>
+                                        <button type="button" class="wi-btn wi-btn-s" data-rep-add>+ 添加问答</button>
+                                    </div>
+                                </div>
+                            </div>
+                        </details>
+
+                        <details class="wts-section-box">
+                            <summary>5. ②号会员介绍页（page-vip-two.php）</summary>
+                            <div class="wts-field">
+                                <div class="wts-label">Hero 顶部背景与右侧配图</div>
+                                <div class="wts-ctrl">
+                                    <label class="wts-sublabel">背景图</label><?php echo $tsUpload('vpg_vip2_bg', (string) ($vpg['vip2_bg'] ?? '')); ?>
+                                    <label class="wts-sublabel" style="margin-top:8px;">右侧配图</label><?php echo $tsUpload('vpg_vip2_hero_img', (string) ($vpg['vip2_hero_img'] ?? '')); ?>
+                                </div>
+                            </div>
+                            <div class="wts-field">
+                                <div class="wts-label">Hero 文案与双按钮</div>
+                                <div class="wts-ctrl">
+                                    <div class="wts-grid-2" style="margin-bottom:8px;">
+                                        <div><label class="wts-sublabel">顶部导语</label><input type="text" name="vpg_vip2_hero_brief" class="text" value="<?php echo wiadmin_h($v2h['brief'] ?? ''); ?>"></div>
+                                        <div><label class="wts-sublabel">描述文案</label><input type="text" name="vpg_vip2_hero_desc" class="text" value="<?php echo wiadmin_h($v2h['desc'] ?? ''); ?>"></div>
+                                        <div><label class="wts-sublabel">主标题前段</label><input type="text" name="vpg_vip2_hero_title_one" class="text" value="<?php echo wiadmin_h($v2h['title_one'] ?? ''); ?>" placeholder="VIP会员"></div>
+                                        <div><label class="wts-sublabel">主标题高亮段</label><input type="text" name="vpg_vip2_hero_title_two" class="text" value="<?php echo wiadmin_h($v2h['title_two'] ?? ''); ?>" placeholder="专属特权"></div>
+                                        <div><label class="wts-sublabel">主按钮文字</label><input type="text" name="vpg_vip2_hero_btn1_title" class="text" value="<?php echo wiadmin_h($v2h['btn1_title'] ?? '开通会员'); ?>"></div>
+                                        <div><label class="wts-sublabel">主按钮链接</label><input type="text" name="vpg_vip2_hero_btn1_url" class="text" value="<?php echo wiadmin_h($v2h['btn1_url'] ?? '/vip-prices'); ?>"></div>
+                                        <div><label class="wts-sublabel">次按钮文字</label><input type="text" name="vpg_vip2_hero_btn2_title" class="text" value="<?php echo wiadmin_h($v2h['btn2_title'] ?? '联系客服'); ?>"></div>
+                                        <div><label class="wts-sublabel">次按钮链接</label><input type="text" name="vpg_vip2_hero_btn2_url" class="text" value="<?php echo wiadmin_h($v2h['btn2_url'] ?? ''); ?>"></div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="wts-field">
+                                <div class="wts-label">价目区标题与套餐（最多 4 档）</div>
+                                <div class="wts-ctrl">
+                                    <div class="wts-grid-2" style="margin-bottom:10px;">
+                                        <div><label class="wts-sublabel">价目标题</label><input type="text" name="vpg_vip2_plans_title" class="text" value="<?php echo wiadmin_h($vpg['vip2_plans_title'] ?? '会员价格'); ?>"></div>
+                                        <div><label class="wts-sublabel">价目简介</label><input type="text" name="vpg_vip2_plans_desc" class="text" value="<?php echo wiadmin_h($vpg['vip2_plans_desc'] ?? ''); ?>"></div>
+                                    </div>
+                                    <div data-wts-rep="vip2_plans" data-wts-rep-max="4" data-wts-rep-schema='[{"k":"title","label":"套餐名","type":"text"},{"k":"price","label":"价格","type":"text"},{"k":"button_title","label":"按钮名","type":"text"},{"k":"button_link","label":"按钮链接","type":"text"},{"k":"one_bg_color","label":"首渐变色(#hex)","type":"text"},{"k":"two_bg_color","label":"尾渐变色(#hex)","type":"text"},{"k":"privilege_desc","label":"特权清单 HTML（<li>...</li>）","type":"textarea"}]'>
+                                        <input type="hidden" name="vpg_vip2_plans_json" value="<?php echo $repJson($vpg['vip2_plans'] ?? []); ?>">
+                                        <div class="wts-repeater"></div>
+                                        <button type="button" class="wi-btn wi-btn-s" data-rep-add>+ 添加套餐</button>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="wts-field">
+                                <div class="wts-label">编号特权区</div>
+                                <div class="wts-ctrl">
+                                    <div class="wts-grid-2" style="margin-bottom:10px;">
+                                        <div><label class="wts-sublabel">主标题</label><input type="text" name="vpg_vip2_perks_title" class="text" value="<?php echo wiadmin_h($vpg['vip2_perks_title'] ?? '会员尊享特权'); ?>"></div>
+                                        <div><label class="wts-sublabel">简介</label><input type="text" name="vpg_vip2_perks_desc" class="text" value="<?php echo wiadmin_h($vpg['vip2_perks_desc'] ?? ''); ?>"></div>
+                                    </div>
+                                    <div data-wts-rep="vip2_perks" data-wts-rep-max="12" data-wts-rep-schema='[{"k":"number","label":"编号(如01)","type":"text"},{"k":"title","label":"标题","type":"text"},{"k":"desc","label":"描述","type":"text"},{"k":"img","label":"图标 URL","type":"text"}]'>
+                                        <input type="hidden" name="vpg_vip2_perks_json" value="<?php echo $repJson($vpg['vip2_perks'] ?? []); ?>">
+                                        <div class="wts-repeater"></div>
+                                        <button type="button" class="wi-btn wi-btn-s" data-rep-add>+ 添加编号特权</button>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="wts-field">
+                                <div class="wts-label">双栏 FAQ 与右侧特权说明</div>
+                                <div class="wts-ctrl">
+                                    <div class="wts-grid-2" style="margin-bottom:10px;">
+                                        <div><label class="wts-sublabel">FAQ 标题</label><input type="text" name="vpg_vip2_faq_title" class="text" value="<?php echo wiadmin_h($vpg['vip2_faq_title'] ?? '常见问题'); ?>"></div>
+                                        <div><label class="wts-sublabel">FAQ 副标题</label><input type="text" name="vpg_vip2_faq_desc" class="text" value="<?php echo wiadmin_h($vpg['vip2_faq_desc'] ?? ''); ?>"></div>
+                                    </div>
+                                    <div data-wts-rep="vip2_faqs" data-wts-rep-max="20" data-wts-rep-schema='[{"k":"title","label":"问题","type":"text"},{"k":"desc","label":"回答","type":"textarea"}]' style="margin-bottom:14px;">
+                                        <input type="hidden" name="vpg_vip2_faqs_json" value="<?php echo $repJson($vpg['vip2_faqs'] ?? []); ?>">
+                                        <div class="wts-repeater"></div>
+                                        <button type="button" class="wi-btn wi-btn-s" data-rep-add>+ 添加 FAQ</button>
+                                    </div>
+                                    <div class="wts-grid-3" style="margin-bottom:10px;">
+                                        <div><label class="wts-sublabel">右侧卡标题</label><input type="text" name="vpg_vip2_side_title" class="text" value="<?php echo wiadmin_h($vpg['vip2_side_title'] ?? '特权说明'); ?>"></div>
+                                        <div><label class="wts-sublabel">右侧按钮名</label><input type="text" name="vpg_vip2_side_btn" class="text" value="<?php echo wiadmin_h($vpg['vip2_side_btn'] ?? '开通会员'); ?>"></div>
+                                        <div><label class="wts-sublabel">右侧按钮链接</label><input type="text" name="vpg_vip2_side_url" class="text" value="<?php echo wiadmin_h($vpg['vip2_side_url'] ?? '/vip-prices'); ?>"></div>
+                                    </div>
+                                    <div data-wts-rep="vip2_side_items" data-wts-rep-max="12" data-wts-rep-schema='[{"k":"title","label":"权益要点文案","type":"text"}]'>
+                                        <input type="hidden" name="vpg_vip2_side_items_json" value="<?php echo $repJson($vpg['vip2_side_items'] ?? []); ?>">
+                                        <div class="wts-repeater"></div>
+                                        <button type="button" class="wi-btn wi-btn-s" data-rep-add>+ 添加权益要点</button>
+                                    </div>
+                                </div>
+                            </div>
+                        </details>
                     <?php endif; ?>
 
                     <div class="wts-panel-foot">

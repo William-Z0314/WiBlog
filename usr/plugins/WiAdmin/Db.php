@@ -17,7 +17,7 @@ if (!defined('__TYPECHO_ROOT_DIR__')) {
  */
 class Db
 {
-    public const VERSION = '2.1.0';
+    public const VERSION = '2.2.0';
     public const WIDTH_RATIOS = [50, 60, 75, 85, 95];
     public const MENU_LOCATIONS = ['main', 'footer', 'footer_about', 'mobile_bar', 'rollbar'];
     private const APCU_PREFIX = 'wiblog:';
@@ -259,6 +259,63 @@ class Db
                 UNIQUE KEY `uniq_cid_uid` (`cid`, `uid`),
                 KEY `idx_cid` (`cid`),
                 KEY `idx_uid_created` (`uid`, `created`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+            "CREATE TABLE IF NOT EXISTS `{$p}wi_reading_records` (
+                `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+                `cid` int(10) unsigned NOT NULL,
+                `uid` int(10) unsigned NOT NULL DEFAULT 0,
+                `user_name` varchar(64) NOT NULL DEFAULT '',
+                `user_ip` varchar(64) NOT NULL DEFAULT '',
+                `user_agent` varchar(255) NOT NULL DEFAULT '',
+                `device_type` varchar(16) NOT NULL DEFAULT 'desktop' COMMENT 'desktop|mobile|tablet',
+                `read_time` int(10) unsigned NOT NULL DEFAULT 0,
+                `stay_duration` int(10) unsigned NOT NULL DEFAULT 0 COMMENT '停留秒数',
+                PRIMARY KEY (`id`),
+                KEY `idx_cid_time` (`cid`, `read_time`),
+                KEY `idx_uid_time` (`uid`, `read_time`),
+                KEY `idx_device_time` (`device_type`, `read_time`),
+                KEY `idx_read_time` (`read_time`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+            "CREATE TABLE IF NOT EXISTS `{$p}wi_mail_logs` (
+                `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+                `mail_type` varchar(24) NOT NULL DEFAULT 'single' COMMENT 'single|bulk_all|bulk_active|bulk_group',
+                `recipient` varchar(190) NOT NULL DEFAULT '',
+                `subject` varchar(255) NOT NULL DEFAULT '',
+                `status` varchar(16) NOT NULL DEFAULT 'sent' COMMENT 'sent|failed',
+                `error_msg` varchar(255) NOT NULL DEFAULT '',
+                `sender_id` int(10) unsigned NOT NULL DEFAULT 0,
+                `send_time` int(10) unsigned NOT NULL DEFAULT 0,
+                PRIMARY KEY (`id`),
+                KEY `idx_send_time` (`send_time`),
+                KEY `idx_type_status` (`mail_type`, `status`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+            "CREATE TABLE IF NOT EXISTS `{$p}wi_lotteries` (
+                `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
+                `title` varchar(160) NOT NULL DEFAULT '',
+                `description` text NULL,
+                `cid` int(10) unsigned NOT NULL DEFAULT 0 COMMENT '关联文章CID, 0为不限',
+                `prize_name` varchar(160) NOT NULL DEFAULT '',
+                `prize_count` int(10) unsigned NOT NULL DEFAULT 1,
+                `participate_mode` varchar(16) NOT NULL DEFAULT 'both' COMMENT 'comment|like|both',
+                `end_time` int(10) unsigned NOT NULL DEFAULT 0 COMMENT '0为无限期',
+                `status` varchar(16) NOT NULL DEFAULT 'active' COMMENT 'active|completed|cancelled',
+                `created_at` int(10) unsigned NOT NULL DEFAULT 0,
+                `drawn_at` int(10) unsigned NOT NULL DEFAULT 0,
+                PRIMARY KEY (`id`),
+                KEY `idx_cid_status` (`cid`, `status`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+            "CREATE TABLE IF NOT EXISTS `{$p}wi_lottery_participants` (
+                `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+                `lottery_id` int(10) unsigned NOT NULL,
+                `uid` int(10) unsigned NOT NULL DEFAULT 0,
+                `user_name` varchar(64) NOT NULL DEFAULT '',
+                `user_ip` varchar(64) NOT NULL DEFAULT '',
+                `participation_type` varchar(16) NOT NULL DEFAULT 'like' COMMENT 'comment|like',
+                `is_winner` tinyint(1) NOT NULL DEFAULT 0,
+                `created_at` int(10) unsigned NOT NULL DEFAULT 0,
+                PRIMARY KEY (`id`),
+                UNIQUE KEY `uk_lottery_user_type` (`lottery_id`, `uid`, `participation_type`, `user_ip`),
+                KEY `idx_lottery_winner` (`lottery_id`, `is_winner`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
         ];
 
@@ -959,6 +1016,17 @@ class Db
                         ['type' => 'views', 'label' => '浏览量总数', 'value' => '', 'suffix' => '', 'enabled' => true],
                     ],
                 ];
+            case 'shop_cdk_cards':
+                return [
+                    'title'    => '优惠卡密领取',
+                    'desc'     => '限量站内充值卡与折扣券，先到先得',
+                    'cdk_data' => '',
+                ];
+            case 'shop_vip_cards':
+                return [
+                    'title' => 'VIP 会员特权',
+                    'desc'  => '加入会员畅享全站精品资源下载与专属折扣',
+                ];
             default:
                 return [];
         }
@@ -982,9 +1050,9 @@ class Db
         $allowedTypes = [
             'hero', 'activity', 'categories', 'recent_posts', 'category_showcase',
             'slider', 'cms_posts', 'division', 'bg_banner', 'title_posts',
-            'coupons', 'stats',
+            'coupons', 'stats', 'shop_cdk_cards', 'shop_vip_cards',
         ];
-        $statItemTypes = ['days', 'posts', 'users', 'today_users', 'recent_posts', 'categories', 'tags', 'comments', 'views', 'custom'];
+        $statItemTypes = ['days', 'posts', 'users', 'vip_users', 'today_users', 'recent_posts', 'categories', 'tags', 'comments', 'views', 'custom'];
         $allowedOrderby = ['date', 'rand', 'comments', 'views', 'modified', 'title', 'cid'];
         $allowedBtnColors = ['primary', 'secondary', 'success', 'danger', 'warning', 'info', 'light', 'dark'];
         $usedIds = [];
@@ -1360,6 +1428,27 @@ class Db
                     }
                     $cfg['items'] = $items;
                     break;
+
+                case 'shop_cdk_cards':
+                    $cfg['title'] = mb_substr(trim((string) ($rawCfg['title'] ?? $def['title'])), 0, 80);
+                    $cfg['desc'] = mb_substr(trim((string) ($rawCfg['desc'] ?? $def['desc'])), 0, 200);
+                    $cdkLines = [];
+                    foreach (preg_split('/[\r\n]+/', (string) ($rawCfg['cdk_data'] ?? '')) ?: [] as $line) {
+                        $code = trim($line);
+                        if ($code !== '' && strlen($code) <= 64 && !in_array($code, $cdkLines, true)) {
+                            $cdkLines[] = $code;
+                            if (count($cdkLines) >= 24) {
+                                break;
+                            }
+                        }
+                    }
+                    $cfg['cdk_data'] = implode("\n", $cdkLines);
+                    break;
+
+                case 'shop_vip_cards':
+                    $cfg['title'] = mb_substr(trim((string) ($rawCfg['title'] ?? $def['title'])), 0, 80);
+                    $cfg['desc'] = mb_substr(trim((string) ($rawCfg['desc'] ?? $def['desc'])), 0, 200);
+                    break;
             }
 
             $out[] = [
@@ -1505,7 +1594,7 @@ class Db
         $out['pagination_mode'] = in_array($pagMode, ['pagination', 'loadmore', 'infinite'], true) ? $pagMode : 'pagination';
 
         $postStyle = (string) ($cfg['post_style'] ?? $def['post_style']);
-        $out['post_style'] = in_array($postStyle, ['standard', 'centered', 'resource_top', 'hero'], true) ? $postStyle : 'standard';
+        $out['post_style'] = in_array($postStyle, ['standard', 'centered', 'resource_top', 'hero', 'shop'], true) ? $postStyle : 'standard';
 
         $out['video_logo'] = self::sanitizeMediaUrl((string) ($cfg['video_logo'] ?? ''));
 
@@ -1649,6 +1738,15 @@ class Db
                     'html'      => '',
                     'card_wrap' => true,
                 ];
+            case 'sidebar_post_pay':
+                return [
+                    'title'            => '资源下载',
+                    'is_downurl_count' => true,
+                    'is_modified_date' => true,
+                    'is_sales_count'   => true,
+                    'resize_position'  => 'bottom',
+                    'footer_text'      => '',
+                ];
             default:
                 return [];
         }
@@ -1677,7 +1775,7 @@ class Db
         $allowedTypes = [
             'sidebar_toc', 'sidebar_author', 'sidebar_posts', 'sidebar_ranking',
             'sidebar_search', 'sidebar_recent_comments', 'sidebar_categories',
-            'sidebar_tag_cloud', 'sidebar_custom_html',
+            'sidebar_tag_cloud', 'sidebar_custom_html', 'sidebar_post_pay',
         ];
         $usedIds = [];
         $out = [];
@@ -1734,7 +1832,7 @@ class Db
                 case 'sidebar_ranking':
                     $cfg['title'] = mb_substr(trim((string) ($rawCfg['title'] ?? $def['title'])), 0, 40);
                     $ob = (string) ($rawCfg['orderby'] ?? $def['orderby']);
-                    $cfg['orderby'] = in_array($ob, ['views', 'likes', 'favs', 'comments'], true) ? $ob : 'views';
+                    $cfg['orderby'] = in_array($ob, ['views', 'likes', 'favs', 'comments', 'down_num', 'pay_num'], true) ? $ob : 'views';
                     $cfg['count'] = max(1, min(12, (int) ($rawCfg['count'] ?? $def['count'])));
                     $cfg['show_metric'] = self::toBool($rawCfg['show_metric'] ?? true, true);
                     break;
@@ -1764,6 +1862,15 @@ class Db
                     $cfg['title'] = mb_substr(trim((string) ($rawCfg['title'] ?? '')), 0, 60);
                     $cfg['html'] = substr((string) ($rawCfg['html'] ?? ''), 0, 20480);
                     $cfg['card_wrap'] = self::toBool($rawCfg['card_wrap'] ?? true, true);
+                    break;
+                case 'sidebar_post_pay':
+                    $cfg['title'] = mb_substr(trim((string) ($rawCfg['title'] ?? $def['title'])), 0, 40);
+                    $cfg['is_downurl_count'] = self::toBool($rawCfg['is_downurl_count'] ?? true, true);
+                    $cfg['is_modified_date'] = self::toBool($rawCfg['is_modified_date'] ?? true, true);
+                    $cfg['is_sales_count'] = self::toBool($rawCfg['is_sales_count'] ?? true, true);
+                    $rp = (string) ($rawCfg['resize_position'] ?? 'bottom');
+                    $cfg['resize_position'] = ($rp === 'top') ? 'top' : 'bottom';
+                    $cfg['footer_text'] = mb_substr(trim((string) ($rawCfg['footer_text'] ?? '')), 0, 240);
                     break;
             }
 

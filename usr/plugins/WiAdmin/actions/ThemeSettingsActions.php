@@ -23,7 +23,9 @@ class ThemeSettingsActions
     private const SECTIONS = [
         'basic', 'security', 'seo',
         'layout_color', 'layout_list', 'layout_category', 'layout_post', 'layout_footer',
-        'filter', 'search', 'auth', 'ads', 'mail', 'optimize', 'all',
+        'filter', 'search', 'auth', 'ads', 'mail', 'optimize',
+        'van_enhance', 'van_protect', 'van_beautify', 'van_pages',
+        'all',
     ];
 
     public static function handle(Action $action, string $do): void
@@ -408,6 +410,130 @@ class ThemeSettingsActions
             $optPatch['opt_lazy_content_img'] = $cb('opt_lazy_content_img');
             $optPatch['opt_hide_frontend_admin_links'] = $cb('opt_hide_frontend_admin_links');
             $optPatch['opt_strip_typecho_brand'] = $cb('opt_strip_typecho_brand');
+        }
+
+        if ($match('van_enhance')) {
+            $optPatch['van_enhance'] = [
+                'logo_shine'          => $cb('ve_logo_shine'),
+                'header_vip_btn'      => $cb('ve_header_vip_btn'),
+                'header_vip_url'      => $str('ve_header_vip_url', '/vip-prices'),
+                'illust_popup'        => $cb('ve_illust_popup'),
+                'illust_popup_img'    => $str('ve_illust_popup_img'),
+                'illust_popup_title'  => $str('ve_illust_popup_title'),
+                'illust_popup_html'   => $str('ve_illust_popup_html'),
+                'copy_notice'         => $cb('ve_copy_notice'),
+                'copy_notice_text'    => $str('ve_copy_notice_text'),
+                'copy_notice_min_len' => $int('ve_copy_notice_min_len', 20),
+                'tag_title_suffix_on' => $cb('ve_tag_title_suffix_on'),
+                'tag_title_suffix'    => $str('ve_tag_title_suffix'),
+                'leave_title_on'      => $cb('ve_leave_title_on'),
+                'leave_title_text'    => $str('ve_leave_title_text'),
+                'random_views_on'     => $cb('ve_random_views_on'),
+                'random_views_max'    => $int('ve_random_views_max', 20),
+                'delete_post_media'   => $cb('ve_delete_post_media'),
+                'auto_tag_on_publish' => $cb('ve_auto_tag_on_publish'),
+                'barrage_on'          => $cb('ve_barrage_on'),
+                'barrage_max_rows'    => $int('ve_barrage_max_rows', 3),
+                'barrage_bg_color'    => $str('ve_barrage_bg_color', 'rgba(15,23,42,0.72)'),
+                'go_link_on'          => $cb('ve_go_link_on'),
+                'go_link_whitelist'   => $str('ve_go_link_whitelist'),
+                'footer_promo_on'     => $cb('ve_footer_promo_on'),
+                'footer_promo_single' => $cb('ve_footer_promo_single'),
+                'footer_promo_tag'    => $str('ve_footer_promo_tag', 'NEW'),
+                'footer_promo_title'  => $str('ve_footer_promo_title'),
+                'footer_promo_btn'    => $str('ve_footer_promo_btn', '查看详情'),
+                'footer_promo_url'    => $str('ve_footer_promo_url'),
+            ];
+        }
+
+        if ($match('van_protect')) {
+            $optPatch['van_protect'] = [
+                'disable_right_click' => $cb('vp_disable_right_click'),
+                'disable_select_text' => $cb('vp_disable_select_text'),
+                'disable_drag_image'  => $cb('vp_disable_drag_image'),
+                'disable_devtools'    => $cb('vp_disable_devtools'),
+                'disable_print'       => $cb('vp_disable_print'),
+                'disable_view_source' => $cb('vp_disable_view_source'),
+                'disable_save_page'   => $cb('vp_disable_save_page'),
+                'disable_select_all'  => $cb('vp_disable_select_all'),
+                'disable_copy'        => $cb('vp_disable_copy'),
+                'disable_cut'         => $cb('vp_disable_cut'),
+                'exempt_admin'        => $cb('vp_exempt_admin'),
+                'exempt_logged_in'    => $cb('vp_exempt_logged_in'),
+            ];
+        }
+
+        if ($match('van_beautify')) {
+            $optPatch['van_beautify'] = [
+                'custom_cursor'      => $cb('vb_custom_cursor'),
+                'cursor_default_url' => $str('vb_cursor_default_url'),
+                'cursor_hover_url'   => $str('vb_cursor_hover_url'),
+                'mouse_follow'       => $cb('vb_mouse_follow'),
+                'click_boom'         => $cb('vb_click_boom'),
+                'click_love'         => $cb('vb_click_love'),
+                'cherry_fall'        => $cb('vb_cherry_fall'),
+                'custom_scrollbar'   => $cb('vb_custom_scrollbar'),
+                'text_input_boom'    => $cb('vb_text_input_boom'),
+            ];
+        }
+
+        if ($match('van_pages')) {
+            $jArr = static function (string $key) use ($str): array {
+                $dec = json_decode($str($key, '[]'), true);
+                return is_array($dec) ? $dec : [];
+            };
+            $optPatch['van_pages'] = [
+                'notice_head_on'       => $cb('vpg_notice_head_on'),
+                'notice_head_bg'       => $str('vpg_notice_head_bg'),
+                'notice_head_subtitle' => $str('vpg_notice_head_subtitle'),
+                'notice_items'         => $jArr('vpg_notice_items_json'),
+                'qq_head_on'           => $cb('vpg_qq_head_on'),
+                'qq_head_bg'           => $str('vpg_qq_head_bg'),
+                'qq_head_subtitle'     => $str('vpg_qq_head_subtitle'),
+                'qq_groups'            => $jArr('vpg_qq_groups_json'),
+                'qq_footer_notes'      => $jArr('vpg_qq_footer_notes_json'),
+                'service_bg'           => $str('vpg_service_bg'),
+                'service_title'        => $str('vpg_service_title'),
+                'service_subtitle'     => $str('vpg_service_subtitle'),
+                'service_sales_title'  => $str('vpg_service_sales_title', '销售与售后咨询'),
+                'service_sales_list'   => $jArr('vpg_service_sales_list_json'),
+                'service_biz_title'    => $str('vpg_service_biz_title', '商务与合作咨询'),
+                'service_biz_list'     => $jArr('vpg_service_biz_list_json'),
+                'vip1_bg'              => $str('vpg_vip1_bg'),
+                'vip1_highlights'      => $jArr('vpg_vip1_highlights_json'),
+                'vip1_plans'           => $jArr('vpg_vip1_plans_json'),
+                'vip1_perks_title'     => $str('vpg_vip1_perks_title', '会员尊享特权'),
+                'vip1_perks_desc'      => $str('vpg_vip1_perks_desc'),
+                'vip1_perks'           => $jArr('vpg_vip1_perks_json'),
+                'vip1_faq_title'       => $str('vpg_vip1_faq_title', '常见问题'),
+                'vip1_faq_desc'        => $str('vpg_vip1_faq_desc'),
+                'vip1_faqs'            => $jArr('vpg_vip1_faqs_json'),
+                'vip2_bg'              => $str('vpg_vip2_bg'),
+                'vip2_hero_img'        => $str('vpg_vip2_hero_img'),
+                'vip2_hero'            => [
+                    'brief'      => $str('vpg_vip2_hero_brief'),
+                    'title_one'  => $str('vpg_vip2_hero_title_one'),
+                    'title_two'  => $str('vpg_vip2_hero_title_two'),
+                    'desc'       => $str('vpg_vip2_hero_desc'),
+                    'btn1_title' => $str('vpg_vip2_hero_btn1_title', '开通会员'),
+                    'btn1_url'   => $str('vpg_vip2_hero_btn1_url', '/vip-prices'),
+                    'btn2_title' => $str('vpg_vip2_hero_btn2_title', '联系客服'),
+                    'btn2_url'   => $str('vpg_vip2_hero_btn2_url'),
+                ],
+                'vip2_plans_title'     => $str('vpg_vip2_plans_title', '会员价格'),
+                'vip2_plans_desc'      => $str('vpg_vip2_plans_desc'),
+                'vip2_plans'           => $jArr('vpg_vip2_plans_json'),
+                'vip2_perks_title'     => $str('vpg_vip2_perks_title', '会员尊享特权'),
+                'vip2_perks_desc'      => $str('vpg_vip2_perks_desc'),
+                'vip2_perks'           => $jArr('vpg_vip2_perks_json'),
+                'vip2_faq_title'       => $str('vpg_vip2_faq_title', '常见问题'),
+                'vip2_faq_desc'        => $str('vpg_vip2_faq_desc'),
+                'vip2_faqs'            => $jArr('vpg_vip2_faqs_json'),
+                'vip2_side_title'      => $str('vpg_vip2_side_title', '特权说明'),
+                'vip2_side_btn'        => $str('vpg_vip2_side_btn', '开通会员'),
+                'vip2_side_url'        => $str('vpg_vip2_side_url', '/vip-prices'),
+                'vip2_side_items'      => $jArr('vpg_vip2_side_items_json'),
+            ];
         }
     }
 

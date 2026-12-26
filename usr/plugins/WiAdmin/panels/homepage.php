@@ -65,6 +65,7 @@ $allTypes = [
     'hero', 'recent_posts', 'category_showcase', 'slider',
     'categories', 'cms_posts', 'division', 'bg_banner',
     'activity', 'title_posts', 'stats', 'coupons',
+    'shop_cdk_cards', 'shop_vip_cards',
 ];
 $blockDefaults = [];
 foreach ($allTypes as $t) {
@@ -97,8 +98,10 @@ $paletteItems = [
     ['bg_banner', '8. 图片背景按钮', '视差背景横幅与多色胶囊行动按钮'],
     ['activity', '9. 网站动态展示', '6 色胶囊跑马灯动态与公告'],
     ['title_posts', '10. 纯标题文章展示', '1~4 列分类封面头 + 编号无图热度榜'],
-    ['stats', '11. 网站统计展示', '10 项可选实时指标 + 滚动数字动画'],
+    ['stats', '11. 网站统计展示', '11 项可选实时指标 + 滚动数字动画'],
     ['coupons', '12. 优惠码领取', '商家优惠码卡片与一键复制'],
+    ['shop_cdk_cards', '13. 商城卡密发放（WiShop）', '站内充值卡/折扣券实时状态展示与复制'],
+    ['shop_vip_cards', '14. VIP 会员介绍（WiShop）', '2~4 列响应式会员套餐卡片展示'],
 ];
 
 $customizerUrl = \Utils\Helper::url('WiAdmin/panels/customizer.php');
@@ -115,7 +118,7 @@ include __DIR__ . '/_top.php';
 <div id="wiHomepageStudio">
     <div class="wsb-topbar">
         <div class="wsb-topbar-left">
-            <h3 class="wsb-topbar-title">主页组件库 · 12 模块可视化编排</h3>
+            <h3 class="wsb-topbar-title">主页组件库 · 14 模块可视化编排</h3>
             <span class="wi-muted">拖拽或点击上下箭头调整顺序，右侧实时配置每个模块参数</span>
             <span id="wsbDirtyBadge" class="wsb-dirty-badge" hidden>● 有未保存的更改</span>
         </div>
@@ -137,7 +140,7 @@ include __DIR__ . '/_top.php';
             <ul id="wsbBlockList" class="wsb-block-list"></ul>
 
             <div class="wsb-palette-wrap">
-                <button type="button" id="wsbPaletteToggle" class="wi-btn wsb-palette-toggle">+ 添加主页模块（12 种）</button>
+                <button type="button" id="wsbPaletteToggle" class="wi-btn wsb-palette-toggle">+ 添加主页模块（14 种）</button>
                 <div id="wsbPaletteGrid" class="wsb-palette-grid" hidden>
                     <?php foreach ($paletteItems as $pItem): ?>
                         <button type="button" class="wsb-palette-btn" data-add-type="<?php echo wiadmin_h($pItem[0]); ?>">

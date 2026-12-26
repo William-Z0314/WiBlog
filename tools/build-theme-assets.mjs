@@ -437,12 +437,41 @@ buildCssBundle('post.min.css', ['post.css', 'ripro-post.css', 'prism-wi.css']);
 buildCssBundle('archive.min.css', ['archive.css']);
 buildCssBundle('pages.min.css', ['pages.css']);
 buildCssBundle('cosmic-404.min.css', ['cosmic-404.css']);
+if (fs.existsSync(path.join(cssDir, 'van-fx.css'))) {
+  buildCssBundle('van-fx.min.css', ['van-fx.css']);
+}
 
 buildJsBundle('core.min.js', ['popup.js', 'main.js', 'ripro-chrome.js']);
 buildJsBundle('home.min.js', ['ripro-home.js']);
 buildJsBundle('post-enhance.min.js', ['post-enhance.js', 'ripro-post.js']);
 buildJsBundle('poster.min.js', ['ripro-poster.js']);
 buildJsBundle('cosmic-404.min.js', ['cosmic-404.js']);
+if (fs.existsSync(path.join(jsDir, 'van-fx.js'))) {
+  buildJsBundle('van-fx.min.js', ['van-fx.js']);
+}
+
+// Optional: compress WiShop plugin front/admin assets when present (guarded for parallel builds)
+const wishopAssetsDir = path.join(rootDir, 'usr/plugins/WiShop/assets');
+if (fs.existsSync(wishopAssetsDir)) {
+  for (const base of ['wishop-front', 'wishop-admin']) {
+    const cssSrcPath = path.join(wishopAssetsDir, base + '.css');
+    if (fs.existsSync(cssSrcPath)) {
+      const src = fs.readFileSync(cssSrcPath, 'utf8');
+      const min = minifyCss(src);
+      validateCss(base + '.min.css', min);
+      const { raw, gz, br } = writeWithCompressed(path.join(wishopAssetsDir, base + '.min.css'), min);
+      console.log(`CSS ${(base + '.min.css').padEnd(20)} src=${String(Buffer.byteLength(src, 'utf8')).padStart(7)}B -> min=${String(raw).padStart(7)}B -> gz=${String(gz).padStart(6)}B -> br=${String(br).padStart(6)}B`);
+    }
+    const jsSrcPath = path.join(wishopAssetsDir, base + '.js');
+    if (fs.existsSync(jsSrcPath)) {
+      const src = fs.readFileSync(jsSrcPath, 'utf8');
+      const min = minifyJs(src);
+      new vm.Script(min, { filename: base + '.min.js' });
+      const { raw, gz, br } = writeWithCompressed(path.join(wishopAssetsDir, base + '.min.js'), min);
+      console.log(`JS  ${(base + '.min.js').padEnd(20)} src=${String(Buffer.byteLength(src, 'utf8')).padStart(7)}B -> min=${String(raw).padStart(7)}B -> gz=${String(gz).padStart(6)}B -> br=${String(br).padStart(6)}B`);
+    }
+  }
+}
 
 // Also pre-compress unminified cosmic-404 assets for 404.php (owned by backend-opt)
 for (const [dir, name] of [[cssDir, 'cosmic-404.css'], [jsDir, 'cosmic-404.js']]) {

@@ -239,6 +239,7 @@ $allHomeTypes = [
     'hero', 'recent_posts', 'category_showcase', 'slider',
     'categories', 'cms_posts', 'division', 'bg_banner',
     'activity', 'title_posts', 'stats', 'coupons',
+    'shop_cdk_cards', 'shop_vip_cards',
 ];
 $blockDefaults = [];
 foreach ($allHomeTypes as $t) {
@@ -342,7 +343,7 @@ include __TYPECHO_ROOT_DIR__ . '/admin/header.php';
 
                 <div id="wiCzHomeDrawer" class="wi-cz-drawer" hidden>
                     <div class="wi-cz-drawer-head">
-                        <input type="search" id="wiCzHomeSearch" class="wi-cz-search" placeholder="搜索 12 种首页模块…">
+                        <input type="search" id="wiCzHomeSearch" class="wi-cz-search" placeholder="搜索 14 种首页模块…">
                         <button type="button" class="wi-cz-drawer-close" data-close-drawer="home" aria-label="关闭">×</button>
                     </div>
                     <div id="wiCzHomePalette" class="wi-cz-palette"></div>
@@ -351,7 +352,7 @@ include __TYPECHO_ROOT_DIR__ . '/admin/header.php';
                 <ul id="wiCzHomeList" class="wi-cz-list"></ul>
             </section>
 
-            <!-- 分区 2：文章侧边栏（9 块） -->
+            <!-- 分区 2：文章侧边栏（10 块） -->
             <section class="wi-cz-pane" data-cz-pane="sidebar" hidden>
                 <div class="wi-cz-pane-head">
                     <div>
@@ -363,7 +364,7 @@ include __TYPECHO_ROOT_DIR__ . '/admin/header.php';
 
                 <div id="wiCzSidebarDrawer" class="wi-cz-drawer" hidden>
                     <div class="wi-cz-drawer-head">
-                        <input type="search" id="wiCzSidebarSearch" class="wi-cz-search" placeholder="搜索 9 种侧边栏小工具…">
+                        <input type="search" id="wiCzSidebarSearch" class="wi-cz-search" placeholder="搜索 10 种侧边栏小工具…">
                         <button type="button" class="wi-cz-drawer-close" data-close-drawer="sidebar" aria-label="关闭">×</button>
                     </div>
                     <div id="wiCzSidebarPalette" class="wi-cz-palette"></div>

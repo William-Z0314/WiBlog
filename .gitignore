@@ -31,6 +31,8 @@ usr/*.db
 usr/plugins/*
 !usr/plugins/WiAdmin/
 !usr/plugins/WiAdmin/**
+!usr/plugins/WiShop/
+!usr/plugins/WiShop/**
 usr/themes/*
 !usr/themes/default
 !usr/themes/classic-22
