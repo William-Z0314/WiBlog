@@ -1,0 +1,166 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 560" width="1200" height="560" role="img" aria-label="WiBlog System Architecture">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b1424"/>
+      <stop offset="55%" stop-color="#0f1d36"/>
+      <stop offset="100%" stop-color="#0d172a"/>
+    </linearGradient>
+    <radialGradient id="glowBlue" cx="20%" cy="18%" r="48%">
+      <stop offset="0%" stop-color="#2563eb" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#2563eb" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowCyan" cx="84%" cy="82%" r="46%">
+      <stop offset="0%" stop-color="#06b6d4" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#06b6d4" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="cardBlue" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1e3a8a" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#172554" stop-opacity="0.38"/>
+    </linearGradient>
+    <linearGradient id="cardTeal" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#115e59" stop-opacity="0.48"/>
+      <stop offset="100%" stop-color="#0f293a" stop-opacity="0.38"/>
+    </linearGradient>
+    <linearGradient id="cardPurple" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#4c1d95" stop-opacity="0.48"/>
+      <stop offset="100%" stop-color="#1e1b4b" stop-opacity="0.38"/>
+    </linearGradient>
+    <linearGradient id="baseGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#1e293b" stop-opacity="0.88"/>
+      <stop offset="50%" stop-color="#172554" stop-opacity="0.72"/>
+      <stop offset="100%" stop-color="#1e293b" stop-opacity="0.88"/>
+    </linearGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#94a3b8" stroke-opacity="0.07" stroke-width="1"/>
+    </pattern>
+  </defs>
+
+  <!-- Canvas Background -->
+  <rect width="1200" height="560" rx="20" fill="url(#bgGrad)"/>
+  <rect width="1200" height="560" rx="20" fill="url(#grid)"/>
+  <rect width="1200" height="560" rx="20" fill="url(#glowBlue)"/>
+  <rect width="1200" height="560" rx="20" fill="url(#glowCyan)"/>
+  <rect x="1" y="1" width="1198" height="558" rx="19" fill="none" stroke="#334155" stroke-opacity="0.6" stroke-width="1.2"/>
+
+  <!-- Header -->
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+    <rect x="44" y="32" width="132" height="26" rx="13" fill="#2563eb" fill-opacity="0.22" stroke="#3b82f6" stroke-opacity="0.5"/>
+    <circle cx="60" cy="45" r="4" fill="#38bdf8"/>
+    <text x="72" y="49" fill="#93c5fd" font-size="11.5" font-weight="600" letter-spacing="0.8">ARCHITECTURE</text>
+    <text x="44" y="92" fill="#f8fafc" font-size="26" font-weight="700">WiBlog 模块化系统架构</text>
+    <text x="44" y="118" fill="#94a3b8" font-size="13.5">基于 Typecho 1.3.0 的三支柱松耦合发行版 · 零外部 CDN · 主题 / 运营中台 / 商城按需独立启停</text>
+  </g>
+
+  <!-- Three Core Pillars -->
+  <!-- Pillar 1: wi-blog Theme -->
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+    <rect x="44" y="146" width="352" height="236" rx="14" fill="url(#cardBlue)" stroke="#3b82f6" stroke-opacity="0.45" stroke-width="1.2"/>
+    <rect x="64" y="166" width="84" height="24" rx="6" fill="#2563eb"/>
+    <text x="106" y="182" text-anchor="middle" fill="#ffffff" font-size="11.5" font-weight="700">FRONT-END</text>
+    <text x="160" y="183" fill="#bfdbfe" font-size="12" font-weight="600">v2.2.0</text>
+    <text x="64" y="218" fill="#f8fafc" font-size="19" font-weight="700">wi-blog 现代主题</text>
+    <text x="64" y="240" fill="#94a3b8" font-size="12">usr/themes/wi-blog/</text>
+
+    <rect x="64" y="256" width="150" height="28" rx="6" fill="#0f172a" fill-opacity="0.65" stroke="#3b82f6" stroke-opacity="0.28"/>
+    <text x="76" y="274" fill="#e2e8f0" font-size="12">12 大可编排首页模块</text>
+
+    <rect x="224" y="256" width="152" height="28" rx="6" fill="#0f172a" fill-opacity="0.65" stroke="#3b82f6" stroke-opacity="0.28"/>
+    <text x="236" y="274" fill="#e2e8f0" font-size="12">9 类侧栏小工具 / TOC</text>
+
+    <rect x="64" y="294" width="150" height="28" rx="6" fill="#0f172a" fill-opacity="0.65" stroke="#3b82f6" stroke-opacity="0.28"/>
+    <text x="76" y="312" fill="#e2e8f0" font-size="12">10 类特色独立页模板</text>
+
+    <rect x="224" y="294" width="152" height="28" rx="6" fill="#0f172a" fill-opacity="0.65" stroke="#3b82f6" stroke-opacity="0.28"/>
+    <text x="236" y="312" fill="#e2e8f0" font-size="12">亮暗双色 · 海报 · 动效</text>
+
+    <rect x="64" y="332" width="312" height="30" rx="6" fill="#1d4ed8" fill-opacity="0.28" stroke="#60a5fa" stroke-opacity="0.35"/>
+    <text x="220" y="351" text-anchor="middle" fill="#dbeafe" font-size="12" font-weight="600">JSON-LD / OG SEO · 13+ 原创短代码 · 3D 星图 404</text>
+  </g>
+
+  <!-- Pillar 2: WiAdmin Plugin -->
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+    <rect x="424" y="146" width="352" height="236" rx="14" fill="url(#cardTeal)" stroke="#14b8a6" stroke-opacity="0.45" stroke-width="1.2"/>
+    <rect x="444" y="166" width="94" height="24" rx="6" fill="#0d9488"/>
+    <text x="491" y="182" text-anchor="middle" fill="#ffffff" font-size="11.5" font-weight="700">OPERATIONS</text>
+    <text x="550" y="183" fill="#99f6e4" font-size="12" font-weight="600">v2.2.0</text>
+    <text x="444" y="218" fill="#f8fafc" font-size="19" font-weight="700">WiAdmin 运营中台</text>
+    <text x="444" y="240" fill="#94a3b8" font-size="12">usr/plugins/WiAdmin/ · 18 张 wi_* 表</text>
+
+    <rect x="444" y="256" width="150" height="28" rx="6" fill="#0f172a" fill-opacity="0.65" stroke="#14b8a6" stroke-opacity="0.28"/>
+    <text x="456" y="274" fill="#e2e8f0" font-size="12">主题中心 · 自定义器</text>
+
+    <rect x="604" y="256" width="152" height="28" rx="6" fill="#0f172a" fill-opacity="0.65" stroke="#14b8a6" stroke-opacity="0.28"/>
+    <text x="616" y="274" fill="#e2e8f0" font-size="12">分栏写作台 · 3级菜单</text>
+
+    <rect x="444" y="294" width="150" height="28" rx="6" fill="#0f172a" fill-opacity="0.65" stroke="#14b8a6" stroke-opacity="0.28"/>
+    <text x="456" y="312" fill="#e2e8f0" font-size="12">阅读流水 · 邮件 · 抽奖</text>
+
+    <rect x="604" y="294" width="152" height="28" rx="6" fill="#0f172a" fill-opacity="0.65" stroke="#14b8a6" stroke-opacity="0.28"/>
+    <text x="616" y="312" fill="#e2e8f0" font-size="12">短链 /go · 外链 /go-link</text>
+
+    <rect x="444" y="332" width="312" height="30" rx="6" fill="#0f766e" fill-opacity="0.28" stroke="#2dd4bf" stroke-opacity="0.35"/>
+    <text x="600" y="351" text-anchor="middle" fill="#ccfbf1" font-size="12" font-weight="600">AI 速览 · 反垃圾 · 探针 · SEO推送 · 审计与备份</text>
+  </g>
+
+  <!-- Pillar 3: WiShop Plugin -->
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+    <rect x="804" y="146" width="352" height="236" rx="14" fill="url(#cardPurple)" stroke="#8b5cf6" stroke-opacity="0.48" stroke-width="1.2"/>
+    <rect x="824" y="166" width="88" height="24" rx="6" fill="#7c3aed"/>
+    <text x="868" y="182" text-anchor="middle" fill="#ffffff" font-size="11.5" font-weight="700">COMMERCE</text>
+    <text x="924" y="183" fill="#ddd6fe" font-size="12" font-weight="600">v1.0.0 · 可选</text>
+    <text x="824" y="218" fill="#f8fafc" font-size="19" font-weight="700">WiShop 虚拟商城</text>
+    <text x="824" y="240" fill="#94a3b8" font-size="12">usr/plugins/WiShop/ · 7 张 wi_shop_* 表</text>
+
+    <rect x="824" y="256" width="150" height="28" rx="6" fill="#0f172a" fill-opacity="0.65" stroke="#8b5cf6" stroke-opacity="0.3"/>
+    <text x="836" y="274" fill="#e2e8f0" font-size="12">付费下载 · 付费视频</text>
+
+    <rect x="984" y="256" width="152" height="28" rx="6" fill="#0f172a" fill-opacity="0.65" stroke="#8b5cf6" stroke-opacity="0.3"/>
+    <text x="996" y="274" fill="#e2e8f0" font-size="12">VIP 会员 · 站内币钱包</text>
+
+    <rect x="824" y="294" width="150" height="28" rx="6" fill="#0f172a" fill-opacity="0.65" stroke="#8b5cf6" stroke-opacity="0.3"/>
+    <text x="836" y="312" fill="#e2e8f0" font-size="12">卡密 CDK · 推广分佣</text>
+
+    <rect x="984" y="294" width="152" height="28" rx="6" fill="#0f172a" fill-opacity="0.65" stroke="#8b5cf6" stroke-opacity="0.3"/>
+    <text x="996" y="312" fill="#e2e8f0" font-size="12">售后工单 · /user 中心</text>
+
+    <rect x="824" y="332" width="312" height="30" rx="6" fill="#6d28d9" fill-opacity="0.3" stroke="#a78bfa" stroke-opacity="0.38"/>
+    <text x="980" y="351" text-anchor="middle" fill="#ede9fe" font-size="12" font-weight="600">9 种支付网关：支付宝/微信/PayPal/USDT/易支付等</text>
+  </g>
+
+  <!-- Connector Arrows -->
+  <g stroke="#64748b" stroke-width="1.5" stroke-dasharray="4 4">
+    <line x1="220" y1="382" x2="220" y2="414"/>
+    <line x1="600" y1="382" x2="600" y2="414"/>
+    <line x1="980" y1="382" x2="980" y2="414"/>
+  </g>
+  <g fill="#38bdf8">
+    <circle cx="220" cy="414" r="3.5"/>
+    <circle cx="600" cy="414" r="3.5"/>
+    <circle cx="980" cy="414" r="3.5"/>
+  </g>
+
+  <!-- Foundation Layer -->
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+    <rect x="44" y="416" width="1112" height="110" rx="14" fill="url(#baseGrad)" stroke="#475569" stroke-opacity="0.6" stroke-width="1.2"/>
+
+    <!-- Left Base: Typecho Core & Runtime -->
+    <text x="68" y="446" fill="#f8fafc" font-size="15.5" font-weight="700">核心底座与性能工程层</text>
+    <text x="68" y="468" fill="#94a3b8" font-size="12">Typecho 1.3.0（GPL-2.0） · PHP 7.4–8.4 · MySQL 5.7+ / MariaDB 10.3+（InnoDB utf8mb4）</text>
+
+    <!-- Engineering Chips -->
+    <rect x="68" y="482" width="206" height="28" rx="6" fill="#0f172a" fill-opacity="0.8" stroke="#334155"/>
+    <text x="171" y="500" text-anchor="middle" fill="#cbd5e1" font-size="11.5">零依赖打包 · .min + .gz + .br</text>
+
+    <rect x="286" y="482" width="198" height="28" rx="6" fill="#0f172a" fill-opacity="0.8" stroke="#334155"/>
+    <text x="385" y="500" text-anchor="middle" fill="#cbd5e1" font-size="11.5">RAM /dev/shm + 文件多级缓存</text>
+
+    <rect x="496" y="482" width="196" height="28" rx="6" fill="#0f172a" fill-opacity="0.8" stroke="#334155"/>
+    <text x="594" y="500" text-anchor="middle" fill="#cbd5e1" font-size="11.5">480w WebP 缩略图批量生成</text>
+
+    <rect x="704" y="482" width="212" height="28" rx="6" fill="#0f172a" fill-opacity="0.8" stroke="#334155"/>
+    <text x="810" y="500" text-anchor="middle" fill="#cbd5e1" font-size="11.5">FastCGI / APCu 缓存预热脚本</text>
+
+    <rect x="928" y="482" width="204" height="28" rx="6" fill="#0f172a" fill-opacity="0.8" stroke="#334155"/>
+    <text x="1030" y="500" text-anchor="middle" fill="#cbd5e1" font-size="11.5">零外部 CDN · 本地 SVG 雪碧图</text>
+  </g>
+</svg>
