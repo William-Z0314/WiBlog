@@ -31,7 +31,7 @@
 
 ## 项目定位与核心亮点
 
-**WiBlog** 是基于 [Typecho 1.3.0](https://github.com/typecho/typecho) 打造的现代博客、运营中台与虚拟资源商城一体化开源发行版。项目由 **`wi-blog` 前台主题**、**`WiAdmin` 运营中心插件** 与可选独立启用的 **`WiShop` 虚拟资源商城插件** 组成，兼顾轻量化性能与商业级运营能力。
+**WiBlog** 是基于 [Typecho 1.3.0](https://github.com/typecho/typecho) 构建的开源发行版，整合现代博客、运营中台与虚拟资源商城三类能力。项目由 **`wi-blog` 前台主题**、**`WiAdmin` 运营中心插件** 与可选独立启用的 **`WiShop` 商城插件** 组成，既保留 Typecho 的轻量体验，也提供开箱即用的商业化运营支持。
 
 <table>
   <tr>
@@ -65,7 +65,7 @@
 </div>
 
 > [!NOTE]
-> **数据库与解耦说明**：Typecho 1.3.0 核心本身支持 MySQL / MariaDB / SQLite / PostgreSQL；启用完整版 **`WiAdmin`**（自动创建 18 张 `wi_*` 运营表）或 **`WiShop`**（自动创建 7 张 `wi_shop_*` 商城表）时需使用 **MySQL 5.7+ 或 MariaDB 10.3+**（`PDO_MySQL` / `MySQLi`，`InnoDB utf8mb4`）。若停用插件仅保留 `wi-blog` 主题，前台将自动优雅降级。
+> **数据库与解耦说明**：Typecho 1.3.0 核心支持 MySQL / MariaDB / SQLite / PostgreSQL。如需启用完整版 **`WiAdmin`**（自动创建 18 张 `wi_*` 运营表）或 **`WiShop`**（自动创建 7 张 `wi_shop_*` 商城表），请使用 **MySQL 5.7+ 或 MariaDB 10.3+**（`PDO_MySQL` / `MySQLi`，`InnoDB` + `utf8mb4`）。停用上述插件并仅保留 `wi-blog` 主题时，前台会自动优雅降级，不影响基础博客阅读。
 
 ---
 
